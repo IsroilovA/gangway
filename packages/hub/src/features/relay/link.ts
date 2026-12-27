@@ -87,7 +87,10 @@ type Entry = {
 	paired: boolean;
 };
 
-/** How many of each one host has open, and one person of them. A person's few browsers stay far below. */
+/**
+ * How many of each one host has open, and one person of them. A person's few browsers stay far below. Only the second
+ * holds for the owner: guests can't lock them out.
+ */
 const OPEN_MAX: Readonly<Record<Kind, number>> = { http: 512, ws: 128 };
 const OPEN_MAX_EACH: Readonly<Record<Kind, number>> = { http: 128, ws: 64 };
 
@@ -156,7 +159,8 @@ export class Link {
 	#open(kind: Kind, opening: Opening & { window?: number }, holder: Holder, events: Entry["events"]) {
 		const open = [...this.#channels.values()].filter((entry) => entry.kind === kind);
 		const theirs = open.filter((entry) => entry.holder.who === holder.who);
-		if (open.length >= OPEN_MAX[kind] || theirs.length >= OPEN_MAX_EACH[kind]) return undefined;
+		const isFull = open.length >= OPEN_MAX[kind] && opening.principal.kind !== "owner";
+		if (isFull || theirs.length >= OPEN_MAX_EACH[kind]) return undefined;
 		if (this.#socket.readyState !== WebSocket.OPEN) return undefined;
 		const id = randomUUID();
 		this.#channels.set(id, { kind, window: opening.window, events, holder, paired: false });

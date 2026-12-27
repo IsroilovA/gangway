@@ -354,7 +354,8 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
   to one request breaks costs that request alone: the plugin checks its answers with the hub's own check before they go.
 - A channel an older plugin doesn't understand is refused, so that no browser waits behind it.
 - **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back, 52
-  MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. A request counts until its browser has the
+  MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. The owner has their own 128 and 64 also
+  where guests took all of a host's. A request counts until its browser has the
   whole answer: what nobody reads waits in the hub.
 - **What the hub sends of its own** (its pages' files, pi-env) is in memory once for all: whoever asks for much and reads nothing costs none.
 - A replaced link closes with exactly `Server host replaced`. pi-env knows it by this text alone.
@@ -424,6 +425,7 @@ A mistake here can give someone a shell on your computers. These are requirement
     address, where only a link's secret does anything. So they can learn whether a Pi of some name exists, and not what it is called now. All strangers together can take
     no more of a Pi's channels than one person, so many of them can keep others from joining, and nobody from what they have. With an email of their own they also see the hub's
     list, which is empty.
+    **Guests can't lock the owner out:** a host's limits for all of its people don't hold for its owner.
     **A guest without an email** has what the Pi gave them, there and nowhere else. Their cookie is worth nothing at another address, altered, or once the Pi no longer names it. Whoever
     copies it is them, as with any sign-in.
 11. Agents get no tool of ours to add people, connect hosts or change the hub. The one exception is publishing pages (section 11): a session's own agents alone, only their

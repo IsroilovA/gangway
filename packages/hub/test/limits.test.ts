@@ -55,11 +55,14 @@ function quietLink({ reads = true } = {}) {
 		closed: (code) => closedWith.push(code),
 	};
 	const opening = {
-		principal: { kind: "owner" },
 		public_origin: "https://mac.example.com",
 		request: { method: "GET", path: "/", headers: [] },
 	} as const;
-	const open = (who: string, stands = () => true) => link.openHttp(opening, { who, stands }, events);
+	const open = (who: string, stands = () => true) => {
+		const guest = { kind: "guest", who: { by: "email", id: `${who}@example.com` } } as const;
+		const principal = who === "owner" ? ({ kind: "owner" } as const) : guest;
+		return link.openHttp({ ...opening, principal }, { who, stands }, events);
+	};
 	return {
 		link,
 		closedWith,
@@ -75,7 +78,7 @@ function quietLink({ reads = true } = {}) {
 }
 
 describe("channels", () => {
-	it("one person can't take all of a host's, and a host has an end too", () => {
+	it("one person can't take all of a host's, and all guests together can't lock its owner out", () => {
 		const { open, end } = quietLink();
 		const taken = (who: string, count: number) =>
 			Array.from({ length: count }, () => open(who)).filter(Boolean).length;
@@ -83,6 +86,7 @@ describe("channels", () => {
 		expect(taken("bob", 1)).toBe(1);
 		expect(taken("bob", 200) + taken("carol", 200) + taken("dave", 200)).toBe(383);
 		expect(taken("erin", 1)).toBe(0);
+		expect(taken("owner", 200)).toBe(128);
 		end();
 	});
 
