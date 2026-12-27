@@ -24,16 +24,16 @@ export const fileAnswer = (path: string, keep: string): Answer => ({
 
 const MANIFEST = "manifest.webmanifest";
 const ICONS = "icons";
-const A_DAY = "public, max-age=86400";
 
 /**
  * What a phone needs to put an address on its home screen, by path: the manifest and the icons in `folder`. It asks
- * without cookies, so they are for everyone.
+ * without cookies, so they are for everyone. Nobody keeps them, neither the browser nor a proxy: their names stay when the
+ * icon changes, and they are asked for only when the app is put there.
  */
 export const homeScreenIn = (folder: string): ReadonlyMap<string, Answer> =>
 	new Map(
 		[MANIFEST, ...readdirSync(join(folder, ICONS)).map((name) => `${ICONS}/${name}`)].map((name) => [
 			`/${name}`,
-			fileAnswer(join(folder, name), A_DAY),
+			fileAnswer(join(folder, name), "no-store"),
 		]),
 	);

@@ -35,7 +35,10 @@ describe("a home screen gets, without cookies,", () => {
 	const manifestAt = async (origin: string): Promise<Manifest> => {
 		const phone = new Browser(hub.port);
 		const answer = await phone.ask(`${origin}/manifest.webmanifest`);
-		expect(answer).toMatchObject({ status: 200, headers: { "content-type": "application/manifest+json" } });
+		expect(answer).toMatchObject({
+			status: 200,
+			headers: { "content-type": "application/manifest+json", "cache-control": "no-store" },
+		});
 		const manifest: Manifest = JSON.parse(answer.body);
 		const touch = { src: "/icons/apple-touch-icon.png", sizes: "180x180", purpose: "any" };
 		for (const { src, sizes } of [...manifest.icons, touch]) {
