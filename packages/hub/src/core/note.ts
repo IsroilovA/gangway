@@ -10,7 +10,7 @@ main { max-width: 24rem; padding: 2rem 1.5rem; text-align: center; }
 h1 { margin: 0; font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
 p { margin: .5rem 0 0; color: light-dark(#5f5f59, #a5a59d); text-wrap: pretty; }
 a { display: inline-block; margin-top: 1.5rem; padding: .625rem 1.25rem; border-radius: .625rem; text-decoration: none; font-weight: 500;
-	background: light-dark(#1f6f5c, #6fc3ab); color: light-dark(#fff, #10231d); }
+	background: light-dark(#7d1f3f, #962f50); color: #fff; }
 `;
 
 const POLICY = `default-src 'none'; style-src ${hashSource(STYLE)}; base-uri 'none'`;
