@@ -140,6 +140,8 @@ class Link {
 			this.#why ||= error.code ?? "the connection failed";
 		});
 		socket.on("message", (data: Buffer, binary: boolean) => {
+			// Closing, it still reads what was on its way, for whoever may be gone.
+			if (socket.readyState !== WebSocket.OPEN) return;
 			this.#heartbeat.heard(Date.now());
 			if (binary) this.#frame(data);
 			else this.#control(data.toString("utf8"));

@@ -347,6 +347,7 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 		});
 		const states: LinkStatus[] = [];
 		const why: string[] = [];
+		const told: Machines[] = [];
 		const stopping = new AbortController();
 		const kept = keepLink(
 			{
@@ -355,7 +356,7 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 				forwarded: () => undefined,
 				port: () => (pi.address() as AddressInfo).port,
 				show: (status) => states.push(status),
-				computers: () => {},
+				computers: (all) => told.push(all),
 				report: (reason) => why.push(reason),
 			},
 			stopping.signal,
@@ -369,7 +370,7 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 			},
 		});
 		await eventually(() => hubs.length === 1 && states.at(-1) === "online");
-		return { hub: hubs[0] as WebSocket, hubs, heard, states, why };
+		return { hub: hubs[0] as WebSocket, hubs, heard, states, why, told, stop: () => stopping.abort() };
 	}
 
 	const id = "00000000-0000-4000-8000-000000000001";
@@ -405,6 +406,18 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 		expect(heard.map((text) => JSON.parse(text))).toEqual([
 			{ version: 2, type: "connection_close", connection_id: id, code: 1008 },
 		]);
+	});
+
+	it("passes nothing on once it is given up here: whoever would hear it may be gone", async () => {
+		const { hub, told, stop } = await linked();
+		const machines = () => hub.send(JSON.stringify({ version: 2, type: "machines", machines: [] }));
+		machines();
+		await eventually(() => told.length === 1);
+		const gone = closed(hub);
+		machines();
+		stop();
+		await gone;
+		expect(told).toHaveLength(1);
 	});
 
 	it("takes no more of a body than it said it can", async () => {
