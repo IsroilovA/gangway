@@ -143,7 +143,7 @@ describe("rule 10: a link in a browser that isn't signed in", () => {
 		expect(principal).toEqual({ kind: "joining", who: { by: "email", id: "bob@example.com" } });
 	});
 
-	it("rule 9: is tried a hundred and twenty times a minute from one address, however many ids it gets", async () => {
+	it("rule 9: is tried sixty times a minute from one address, however many ids it gets", async () => {
 		const seen: number[] = [];
 		const address = "2001:db8::1";
 		const ids = [];
@@ -157,12 +157,12 @@ describe("rule 10: a link in a browser that isn't signed in", () => {
 			for (const open of asked()) if (open.type === "connection_open") mac.end(open.connection_id);
 			mac.heard.length = 0;
 		});
-		for (let count = 0; count < 118; count++) {
+		for (let count = 0; count < 58; count++) {
 			const one = new Browser(hub.port, address);
 			jar(one).set(ADMISSION, ids[count % 3] ?? "");
 			seen.push((await one.ask(hub.at("mac") + INVITE, post({}))).status);
 		}
-		expect([seen[0], seen[116], seen[117]]).toEqual([204, 204, 429]);
+		expect([seen[0], seen[56], seen[57]]).toEqual([204, 204, 429]);
 		await mac.connect();
 	});
 });

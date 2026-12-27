@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { pagesPath } from "@gangway/protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
+import { aloneAt } from "../src/features/door/contract.ts";
 import { makeOwnerLink } from "../src/features/sign-in/owner-link.ts";
 import { Browser } from "./support/browser.ts";
 import { connectHost, ownerBrowser, type TestHub, testHub, visit } from "./support/hub.ts";
@@ -33,6 +34,20 @@ afterEach(async () => {
 	await stopping;
 	vi.useRealTimers();
 });
+
+const INVITE = "/_pi-roam/invite/";
+/** As the browser of someone who chose to join without an email. */
+async function joining(): Promise<Browser> {
+	const browser = new Browser(hub.port);
+	const { url } = await browser.load(`${at(INVITE)}some.secret`);
+	const loaded = browser.load(hub.settings.hub + aloneAt(new URL(url).search));
+	const { connection_id: channel } = await host.opened(INVITE);
+	host.answer(channel);
+	host.end(channel);
+	await loaded;
+	host.heard.length = 0;
+	return browser;
+}
 
 const at = (path: string) => `${hub.at("mac")}${path}`;
 const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
@@ -163,6 +178,29 @@ describe("rule 9: nobody is waited for without end", () => {
 		await eventually(() => host.received(channel) === WINDOW);
 		return { answer, channel };
 	}
+
+	it("someone who only joins, whatever they do with a request, for more than half a minute", async () => {
+		const browser = await joining();
+		const post = { method: "POST", headers: { "content-type": "application/json", "content-length": "100" } };
+		const unfinished = browser.start(at(INVITE), post);
+		unfinished.write("{");
+		const cutOff = new Promise((resolve) => unfinished.on("close", resolve));
+		const first = (await host.opened(INVITE)).connection_id;
+		const [answer, second] = await Promise.all([
+			browser.open(at(`${INVITE}file`)),
+			host.opened(`${INVITE}file`).then(({ connection_id: channel }) => {
+				host.answer(channel);
+				host.send(channel, new Uint8Array(1000));
+				return channel;
+			}),
+		]);
+		answer.on("error", () => {});
+		await pass(29_000);
+		expect([first, second].map((channel) => host.wasClosed(channel))).toEqual([false, false]);
+		await pass(1_000);
+		await cutOff;
+		await eventually(() => host.wasClosed(first) && host.wasClosed(second));
+	});
 
 	it("a Pi that takes nothing more of an upload", async () => {
 		const { answer } = await upload("/stuck");

@@ -355,7 +355,7 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
 - A channel an older plugin doesn't understand is refused, so that no browser waits behind it.
 - **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back, 52
   MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. The owner has their own 128 and 64 also
-  where guests took all of a host's. A request counts until its browser has the
+  where guests took all of a host's. A request of someone who only joins ends after 30 seconds, whatever it is doing. A request counts until its browser has the
   whole answer: what nobody reads waits in the hub.
 - **What the hub sends of its own** (its pages' files, pi-env) is in memory once for all: whoever asks for much and reads nothing costs none.
 - A replaced link closes with exactly `Server host replaced`. pi-env knows it by this text alone.
@@ -421,10 +421,10 @@ A mistake here can give someone a shell on your computers. These are requirement
 7. Tickets and codes are random, short-lived and single use. Codes typed by people have attempt limits.
 8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
 9. Everything from outside is checked and bounded: sizes, counts, waiting times.
-10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:** a Pi's invite page, 120 requests a minute from one
+10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:** a Pi's invite page, 60 requests a minute from one
     address, where only a link's secret does anything. So they can learn whether a Pi of some name exists, and not what it is called now. All strangers together can take
-    no more of a Pi's channels than one person, so many of them can keep others from joining, and nobody from what they have. With an email of their own they also see the hub's
-    list, which is empty.
+    no more of a Pi's channels than one person, each request for 30 seconds at most. So from one address nobody can keep others from joining, only from several at once, and nobody from
+    what they have. With an email of their own they also see the hub's list, which is empty.
     **Guests can't lock the owner out:** a host's limits for all of its people don't hold for its owner.
     **A guest without an email** has what the Pi gave them, there and nowhere else. Their cookie is worth nothing at another address, altered, or once the Pi no longer names it. Whoever
     copies it is them, as with any sign-in.

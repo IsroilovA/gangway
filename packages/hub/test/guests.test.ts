@@ -452,13 +452,14 @@ describe("rule 10: one of Pi's invite links", () => {
 	});
 
 	it("rule 9: takes no more of a Pi's channels than one person, however many have one", async () => {
-		const [ann, eve] = [await signedIn("ann"), await signedIn("eve")];
-		for (const each of [ann, eve]) {
+		// Each from an address of their own: one alone may not ask as often.
+		const joining = [await signedIn("ann"), await signedIn("ann"), await signedIn("eve")];
+		for (const each of joining) {
 			await follow(each, mac, "mac");
 			mac.heard.length = 0;
 		}
 		const own = `${hub.at("mac")}/_pi-roam/invite/`;
-		const all = [ann, eve].flatMap((each) => Array.from({ length: 65 }, () => each.ask(own, post({}))));
+		const all = joining.flatMap((each) => Array.from({ length: 43 }, () => each.ask(own, post({}))));
 		const status = await Promise.race(all.map(async (asked) => (await asked).status));
 		expect(status).toBe(503);
 		const bob = await signedIn("bob");
@@ -469,14 +470,14 @@ describe("rule 10: one of Pi's invite links", () => {
 		await mac.connect();
 	});
 
-	it("rule 9: is tried a hundred and twenty times a minute at most, from one address", async () => {
+	it("rule 9: is tried sixty times a minute at most, from one address", async () => {
 		const ann = await signedIn("ann");
 		await follow(ann, vps, "vps");
 		vps.link.terminate();
 		await eventually(async () => JSON.parse((await owner.ask(url("/api/pis"))).body).at(-1).online === false);
 		const seen = await onceGivenUp(async () => {
 			const seen: number[] = [];
-			for (let count = 0; count < 120; count++)
+			for (let count = 0; count < 60; count++)
 				seen.push((await ann.ask(`${hub.at("vps")}/_pi-roam/invite/`, post({}))).status);
 			return seen;
 		});

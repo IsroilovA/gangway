@@ -45,6 +45,9 @@ type Parts = {
 /** Beside the hub's pages, once they are built: Pi's own icons and manifest. */
 export const PI_HOME_SCREEN_FOLDER = "pi";
 
+/** How long one request of someone who joins may take. Pi's answer to a used link waits for our report, half as long. */
+const JOINING_MS = 30_000;
+
 /** Someone at a Pi. `as`: whom the Pi is told they are. */
 type Guest = Visitor & { readonly host: Host; readonly as: Principal };
 
@@ -52,8 +55,8 @@ export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, do
 	/** The rule, with what it asks about. */
 	const may = (someone: Someone, host: Host, path: string) =>
 		mayOpen(someone, host, isGuestAt(host.id, someone.who), path);
-	/** By where they are: each page load takes about ten. */
-	const joins = new Attempts({ times: 120, perMs: 60_000 });
+	/** By where they are. Joining takes seven, and one address never gets as many at once as all who join may have open. */
+	const joins = new Attempts({ times: 60, perMs: 60_000 });
 
 	/** The Pis someone may open, those that are online first. */
 	const openTo = (someone: Someone): readonly OpenPi[] =>
@@ -124,6 +127,11 @@ export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, do
 				const found = entry(label, request);
 				if ("status" in found) return write(response, found, settings);
 				const { host, as, who } = found;
+				if (as.kind === "joining") {
+					// Whatever it is doing: all who join share few channels, and anyone could hold them.
+					const over = setTimeout(() => response.destroy(), JOINING_MS);
+					response.on("close", () => clearTimeout(over));
+				}
 				// Whoever only joins may be anyone, and hears no name.
 				const name = as.kind === "joining" ? "This Pi" : host.name;
 				return relay.carry(host.id, carried(found, addressFor(label), request), { request, response }, (why) => {
