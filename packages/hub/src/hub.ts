@@ -64,12 +64,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		isGuest: (email) => guests.isGuest(email),
 		onEnded: recheck,
 	});
-	const {
-		feature: hostsFeature,
-		hosts,
-		addressFor,
-		remove,
-	} = createHosts({
+	const { feature: hostsFeature, hosts } = createHosts({
 		settings,
 		database,
 		onRemoved: (host) => relay.disconnect(host, CLOSE.refused, "Removed at the hub"),
@@ -83,7 +78,6 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		settings,
 		hosts,
 		relay,
-		addressFor,
 		isGuestAt: (host, who) => guests.isGuestAt(host, who),
 		door,
 		homeScreen: homeScreenIn(join(webFolder, PI_HOME_SCREEN_FOLDER)),
@@ -92,8 +86,6 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 	const machines = createMachines({
 		settings,
 		hosts,
-		remove,
-		addressFor,
 		relay,
 		programs: join(webFolder, PI_ENV_FOLDER),
 	});

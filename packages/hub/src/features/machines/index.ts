@@ -6,7 +6,7 @@
 import { CLOSE, HostId, MACHINES_MAX, machinePath, NAME_MAX } from "@gangway/protocol";
 import { type Answer, json, refusal } from "../../core/answer.ts";
 import type { Feature } from "../../core/feature.ts";
-import { plainAddress } from "../../core/places.ts";
+import { addressOf, plainAddress } from "../../core/places.ts";
 import { hashOf, newSecret } from "../../core/random.ts";
 import { route, socketRoute } from "../../core/route.ts";
 import type { Settings } from "../../core/settings.ts";
@@ -21,9 +21,6 @@ import { commandFor, isForTrying, PI_ENV_PATH, programsIn, SCRIPT_PATH, scriptFo
 type Parts = {
 	readonly settings: Settings;
 	readonly hosts: Hosts;
-	/** Removes a host with all that is open to it. */
-	readonly remove: (host: string) => boolean;
-	readonly addressFor: (label: string) => string;
 	readonly relay: Relay;
 	/** The folder with pi-env for each system. */
 	readonly programs: string;
@@ -31,7 +28,7 @@ type Parts = {
 
 const TRIES = { times: 30, perMs: 60_000 };
 
-export function createMachines({ settings, hosts, remove, addressFor, relay, programs }: Parts) {
+export function createMachines({ settings, hosts, relay, programs }: Parts) {
 	const codes = new Codes();
 	const piEnv = programsIn(programs);
 	const gateway = plainAddress(settings);
@@ -68,11 +65,11 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 			hosts.renew(id, hashOf(secret));
 			// Whoever is connected with the old one.
 			relay.disconnect(id, CLOSE.refused, "Added again");
-			return tokens({ id, secret, address: addressFor(known.label) });
+			return tokens({ id, secret, address: addressOf(settings, known.label) });
 		}
 		const called = oneLine(name).slice(0, NAME_MAX).trim() || "Computer";
 		const { label } = hosts.add({ id, kind: "machine", name: called, secretHash: hashOf(secret) }, now);
-		return tokens({ id, secret, address: addressFor(label) });
+		return tokens({ id, secret, address: addressOf(settings, label) });
 	};
 
 	const feature: Feature = {
@@ -135,7 +132,7 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 					const secret = body.refresh_token ?? "";
 					const host = bySecret(secret);
 					if (host === undefined) return refused("invalid_grant");
-					return tokens({ id: host.id, secret, address: addressFor(host.label) });
+					return tokens({ id: host.id, secret, address: addressOf(settings, host.label) });
 				},
 			}),
 			// `pi-env uninstall`, there. The answer is the same whether or not there was such a token (RFC 7009).
@@ -148,7 +145,7 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 				body: RevokeForm,
 				handle: ({ body }) => {
 					const host = bySecret(body.token);
-					if (host !== undefined) remove(host.id);
+					if (host !== undefined) hosts.remove(host.id);
 					return json({});
 				},
 			}),

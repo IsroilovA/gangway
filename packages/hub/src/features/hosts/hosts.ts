@@ -18,6 +18,13 @@ export type Host = {
 /** `id`: a new one, unless the host has its own. */
 type NewHost = Pick<Host, "kind" | "name"> & { readonly id?: string; readonly secretHash: string };
 
+export type HostsTold = {
+	/** One was added, renamed or removed. */
+	readonly onChanged: () => void;
+	/** One is gone: what is open to it has to close. */
+	readonly onRemoved: (host: string) => void;
+};
+
 export const HOST_TABLES = `
 	CREATE TABLE hosts (
 		id TEXT PRIMARY KEY,
@@ -33,16 +40,13 @@ const COLUMNS = "id, kind, name, label";
 export class Hosts {
 	readonly #database: Database;
 	readonly #reserved: ReadonlySet<string>;
-	readonly #onChanged: () => void;
+	readonly #told: HostsTold;
 
-	/**
-	 * `reserved`: labels that are taken by something else, such as the hub's own. `onChanged`: one was added, renamed or
-	 * removed.
-	 */
-	constructor(database: Database, reserved: readonly string[], onChanged: () => void) {
+	/** `reserved`: labels that are taken by something else, such as the hub's own. */
+	constructor(database: Database, reserved: readonly string[], told: HostsTold) {
 		this.#database = database;
 		this.#reserved = new Set(reserved);
-		this.#onChanged = onChanged;
+		this.#told = told;
 	}
 
 	/** By name. */
@@ -77,7 +81,7 @@ export class Hosts {
 			"INSERT INTO hosts (id, kind, name, label, secret_hash, added_at) VALUES (?, ?, ?, ?, ?, ?)",
 			...[id, kind, name, host.label, secretHash, now],
 		);
-		this.#onChanged();
+		this.#told.onChanged();
 		return host;
 	}
 
@@ -88,17 +92,18 @@ export class Hosts {
 
 	/** Its address stays: people have it in their bookmarks, and Pi in its settings. Whether it was there. */
 	rename(id: string, name: string): boolean {
-		return this.#change("UPDATE hosts SET name = ? WHERE id = ?", name, id);
+		const renamed = this.#database.run("UPDATE hosts SET name = ? WHERE id = ?", name, id) > 0;
+		if (renamed) this.#told.onChanged();
+		return renamed;
 	}
 
-	/** Whether it was there. */
+	/** Whether it was there. What is open to it closes. */
 	remove(id: string): boolean {
-		return this.#change("DELETE FROM hosts WHERE id = ?", id);
-	}
-
-	#change(sql: string, ...values: readonly string[]): boolean {
-		const changed = this.#database.run(sql, ...values) > 0;
-		if (changed) this.#onChanged();
-		return changed;
+		const removed = this.#database.run("DELETE FROM hosts WHERE id = ?", id) > 0;
+		if (removed) {
+			this.#told.onChanged();
+			this.#told.onRemoved(id);
+		}
+		return removed;
 	}
 }

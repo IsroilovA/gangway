@@ -19,6 +19,7 @@ import { type Answer, json, redirect, refusal, withCookies } from "../../core/an
 import { Attempts } from "../../core/attempts.ts";
 import type { Feature, Guarded } from "../../core/feature.ts";
 import { write } from "../../core/front-door.ts";
+import { addressOf } from "../../core/places.ts";
 import type { Upgrade } from "../../core/route.ts";
 import { loadsInto } from "../../core/sender.ts";
 import type { Settings } from "../../core/settings.ts";
@@ -34,7 +35,6 @@ type Parts = {
 	readonly settings: Settings;
 	readonly hosts: Hosts;
 	readonly relay: Relay;
-	readonly addressFor: (label: string) => string;
 	/** Whether a host lets them in. */
 	readonly isGuestAt: (host: string, who: Who) => boolean;
 	readonly door: Door;
@@ -51,7 +51,7 @@ const JOINING_MS = 30_000;
 /** Someone at a Pi. `as`: whom the Pi is told they are. */
 type Guest = Visitor & { readonly host: Host; readonly as: Principal };
 
-export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, door, homeScreen }: Parts) {
+export function createVisits({ settings, hosts, relay, isGuestAt, door, homeScreen }: Parts) {
 	/** The rule, with what it asks about. */
 	const may = (someone: Someone, host: Host, path: string) =>
 		mayOpen(someone, host, isGuestAt(host.id, someone.who), path);
@@ -63,7 +63,7 @@ export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, do
 		hosts
 			.all()
 			.filter((host) => may(someone, host, "/") !== undefined)
-			.map(({ id, name, label }) => ({ id, name, address: addressFor(label), online: relay.isOnline(id) }))
+			.map(({ id, name, label }) => ({ id, name, address: addressOf(settings, label), online: relay.isOnline(id) }))
 			.sort((one, other) => Number(other.online) - Number(one.online));
 
 	const guardedOf = (host: Host | undefined): Guarded | undefined =>
@@ -96,7 +96,7 @@ export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, do
 
 	/** What the hub answers itself at a Pi's address, or whom to carry it for. */
 	const entry = (label: string, request: IncomingMessage): Answer | Guest => {
-		const { pathname } = new URL(request.url ?? "/", addressFor(label));
+		const { pathname } = new URL(request.url ?? "/", addressOf(settings, label));
 		const file = homeScreen.get(pathname);
 		if (file !== undefined) return file;
 		if (pathname === LEAVE_PATH) return door.leave(label, request);
@@ -134,13 +134,18 @@ export function createVisits({ settings, hosts, relay, addressFor, isGuestAt, do
 				}
 				// Whoever only joins may be anyone, and hears no name.
 				const name = as.kind === "joining" ? "This Pi" : host.name;
-				return relay.carry(host.id, carried(found, addressFor(label), request), { request, response }, (why) => {
-					write(response, failure(why, { name, atHub: who.by === "email" }, request, settings.hub), settings);
-				});
+				return relay.carry(
+					host.id,
+					carried(found, addressOf(settings, label), request),
+					{ request, response },
+					(why) => {
+						write(response, failure(why, { name, atHub: who.by === "email" }, request, settings.hub), settings);
+					},
+				);
 			},
 			upgrade: (label: string, upgrade: Upgrade) => {
 				const { request, refuse } = upgrade;
-				const origin = addressFor(label);
+				const origin = addressOf(settings, label);
 				const visitor = door.visitor(label, request);
 				const guest = visitor && guestOf(label, visitor, request);
 				if (guest === undefined || guest.as.kind === "joining") return refuse(401);

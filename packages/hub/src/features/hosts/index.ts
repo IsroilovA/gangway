@@ -21,17 +21,10 @@ import { hashOf } from "../../core/random.ts";
 import { route } from "../../core/route.ts";
 import type { Settings } from "../../core/settings.ts";
 import type { Waiting } from "./contract.ts";
-import { HOST_TABLES, Hosts } from "./hosts.ts";
+import { HOST_TABLES, Hosts, type HostsTold } from "./hosts.ts";
 import { PAIRING_MS, Pairings } from "./pairings.ts";
 
-type Parts = {
-	readonly settings: Settings;
-	readonly database: Database;
-	/** A host is gone: what is open to it has to close. */
-	readonly onRemoved: (host: string) => void;
-	/** The list of hosts is another one. */
-	readonly onChanged: () => void;
-};
+type Parts = HostsTold & { readonly settings: Settings; readonly database: Database };
 
 const Naming = object({ name: text({ min: 1, max: NAME_MAX }) });
 const Code = object({ code: text({ min: 1, max: 40 }) });
@@ -39,16 +32,11 @@ const Code = object({ code: text({ min: 1, max: 40 }) });
 /** Few enough that a code can't be guessed in the minutes it lasts. */
 const CODE_TRIES = { times: 10, perMs: 60_000 };
 
-export function createHosts({ settings, database, onRemoved, onChanged }: Parts) {
+export function createHosts({ settings, database, ...told }: Parts) {
 	const ownLabel = new URL(settings.hub).hostname.split(".")[0] ?? "";
-	const hosts = new Hosts(database, [ownLabel], onChanged);
+	const hosts = new Hosts(database, [ownLabel], told);
 	const pairings = new Pairings();
 	const addressFor = (label: string): string => addressOf(settings, label);
-	const remove = (id: string): boolean => {
-		const removed = hosts.remove(id);
-		if (removed) onRemoved(id);
-		return removed;
-	};
 
 	const feature: Feature = {
 		tables: HOST_TABLES,
@@ -144,7 +132,7 @@ export function createHosts({ settings, database, onRemoved, onChanged }: Parts)
 				method: "DELETE",
 				path: "/api/hosts/:id",
 				access: "owner",
-				handle: ({ params }) => (remove(params.id) ? done : refusal(404, "not_found")),
+				handle: ({ params }) => (hosts.remove(params.id) ? done : refusal(404, "not_found")),
 			}),
 			// A Pi that disconnects: it can take back its own place here, and no other's.
 			route({
@@ -152,13 +140,13 @@ export function createHosts({ settings, database, onRemoved, onChanged }: Parts)
 				path: hostPath(":host"),
 				access: "host",
 				handle: ({ host }) => {
-					remove(host);
+					hosts.remove(host);
 					return done;
 				},
 			}),
 		],
 	};
-	return { feature, hosts, addressFor, remove };
+	return { feature, hosts };
 }
 
 function bearerOf(headers: IncomingHttpHeaders): string | undefined {
