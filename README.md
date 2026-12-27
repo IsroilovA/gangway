@@ -1,3 +1,5 @@
+<img alt="" src="packages/hub/src/core/web/icon.svg" width="64">
+
 # Gangway
 
 One address where you sign in and reach all your Pis, from any browser or phone. You run it yourself.

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "gangway.pi",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"title": "Gangway",
 	"description": "Open this Pi from any browser, through your own hub.",
 	"icon": "public",

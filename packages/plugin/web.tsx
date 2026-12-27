@@ -2,9 +2,10 @@
 
 import { Stack } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { PublicIcon, pageHold, type ThingSettingsProps, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { pageHold, type ThingSettingsProps, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { ConnectionSettings, Disconnect } from "./connection/settings.tsx";
 import { GangwayConnection } from "./contract.ts";
+import { GangwayLogo } from "./logo.tsx";
 import { ComputersRow, machinesPage } from "./machines/settings.tsx";
 import { messages } from "./messages.ts";
 import { pagesPage } from "./pages/settings.ts";
@@ -14,7 +15,7 @@ import { Switcher } from "./switcher/switcher.tsx";
 export default defineFacet((_host, self) => {
 	thingPage(self, GangwayConnection, {
 		title: messages.message("title"),
-		icon: PublicIcon,
+		icon: GangwayLogo,
 		views: [],
 		configuration: true,
 		settings: { component: GangwaySettings },
