@@ -59,10 +59,11 @@ export function serveGuests(host: FacetHost<PiRoamPrincipal>): void {
 			}),
 		};
 	});
-	contribute(host, gangwayPlugin.id("guest-sign-in"), (self) => {
-		for (const name of Object.values(PROVIDERS))
+	// An object each: one may contribute only once, and Pi finds out only when it reloads the plugin.
+	for (const name of Object.values(PROVIDERS))
+		contribute(host, `${name}-sign-in`, (self) => {
 			self.contribute(SignInProviders, { name, title: messages.message("signedInThrough"), routes: {} });
-	});
+		});
 }
 
 const guest = (person: PersonId, by: Who["by"], id: string): Guest => ({ person, who: { by, id } });

@@ -2,12 +2,13 @@
 // It tries what is committed.
 
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Browser } from "playwright-core";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { PLUGIN } from "../packages/hub/src/features/hosts/contract.ts";
 import { freePort } from "../scripts/local/free-port.ts";
 import { type Stack, startStack } from "../scripts/local/stack.ts";
 import { startBrowser } from "./support/browser.ts";
@@ -53,4 +54,20 @@ it("brings none of the hub's packages along", () => {
 	const installed = files.filter((path) => path.includes("plugin-sources"));
 	expect(installed.some((path) => path.endsWith("packages/plugin/plugin.json"))).toBe(true);
 	expect(installed.filter((path) => /node_modules\/./.test(path))).toEqual([]);
+});
+
+// Pi loads all of a plugin's server code over what runs, and refuses more there than at its first start.
+it("is updated while it runs", () => {
+	const work = mkdtempSync(join(realpathSync(tmpdir()), "gangway-newer-"));
+	const git = (...args: string[]) =>
+		execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.com", ...args], { cwd: work });
+	try {
+		git("clone", "--quiet", `file://${github}`, ".");
+		appendFileSync(join(work, "packages/plugin/people/guests.ts"), "\nexport const newer = true;\n");
+		git("commit", "--quiet", "--all", "--message", "newer");
+		git("push", "--quiet", "origin", "HEAD");
+		stack.pis[0]?.run("plugin", "update", PLUGIN);
+	} finally {
+		rmSync(work, { recursive: true, force: true });
+	}
 });
