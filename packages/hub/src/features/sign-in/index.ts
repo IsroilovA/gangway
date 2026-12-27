@@ -4,7 +4,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 import { object, optional, text } from "@gangway/protocol";
 import type { Person } from "../../core/access.ts";
-import { type Answer, done, json, redirect, refusal } from "../../core/answer.ts";
+import { type Answer, done, json, redirect, refusal, withCookies } from "../../core/answer.ts";
 import { cookie, cookieIn, KEPT_SECONDS } from "../../core/cookies.ts";
 import type { Database } from "../../core/database.ts";
 import type { Feature } from "../../core/feature.ts";
@@ -60,7 +60,11 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 	const accounts = new Accounts(database);
 	const providers = new Providers(settings.providers, (provider) => createAuth(options, provider));
 
-	const personOf = (email: string, session: string): Person => ({ email, owner: email === settings.owner, session });
+	const personOf = (email: string, session: string): Person => ({
+		who: { by: "email", id: email },
+		owner: email === settings.owner,
+		session,
+	});
 
 	/** A request to Better Auth with only what it needs of the browser's: its cookies. */
 	const asked = (path: string, headers: IncomingHttpHeaders, body?: unknown): Request =>
@@ -171,9 +175,7 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 						const begun = await begin(body.provider, pathAt(settings.hub, body.next), headers);
 						if (begun === "unknown") return refusal(404, "not_found");
 						if (begun === "silent") return refusal(502, "provider_silent");
-						const answer = json({ url: begun.url });
-						const cookies = begun.cookies.map((each) => ["set-cookie", each] as const);
-						return { ...answer, headers: [...answer.headers, ...cookies] };
+						return withCookies(json({ url: begun.url }), begun.cookies);
 					},
 				}),
 				// Where a provider sends people back.

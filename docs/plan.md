@@ -22,11 +22,11 @@ Pis and computers call out to the hub. They open no ports.
 | Topic | Decision |
 |---|---|
 | Owner | Exactly one. Only the owner connects Pis and computers |
-| Guests | Join a Pi by one of its invite links, and by nothing else. They open what they were given, and connect nothing |
+| Guests | Join a Pi by one of its invite links, and by nothing else: with an email, or without one in that one browser. They open what they were given, and connect nothing |
 | Sign-in | Any OpenID Connect provider and Google, several side by side, through Better Auth. Documented: Cloudflare Access and Google |
-| Verified email | Access is by email, so only an email the provider says is verified counts. Cloudflare Access most likely doesn't say it, and is believed without, known by its address (`*.cloudflareaccess.com`). No setting does that for another provider: it would let in whoever types the owner's email there. At Google only addresses Google itself vouches for count (`@gmail.com`, or `hd` set). The same verified email is the same person everywhere |
+| Verified email | Whoever signs in at the hub is known by email, so only an email the provider says is verified counts. Cloudflare Access most likely doesn't say it, and is believed without, known by its address (`*.cloudflareaccess.com`). No setting does that for another provider: it would let in whoever types the owner's email there. At Google only addresses Google itself vouches for count (`@gmail.com`, or `hd` set). The same verified email is the same person everywhere |
 | Host credentials | One random secret for each host, stored as a hash. Better Auth's device flow would need a client for each host, and `pi-env` adapters as well |
-| Invite links | Pi's own, whole: role, expiry, uses, names. The hub adds who someone is: their verified email. **Whoever has a link can use it,** as often as its maker allows: any number of times in a day, if they change nothing in Pi's window. No email field beside it: one way in is enough, and Pi keeps the only list |
+| Invite links | Pi's own, whole: role, expiry, uses, names. The hub adds who someone is: their verified email, or a browser that joined without one. The link is what keeps strangers out, not the email. **Whoever has a link can use it,** as often as its maker allows: any number of times in a day, if they change nothing in Pi's window. No email field beside it: one way in is enough, and Pi keeps the only list |
 | Switcher | Our own, inside Pi's page. We don't answer Radius's commands in the Mac app |
 | On a home screen | The hub is one app for all Pis, and shows the open one in a frame. In a browser's tab each Pi opens at its own address |
 | Computers without a Pi | With Pi's own `pi-env`, also beside one that is at Radius |
@@ -43,6 +43,7 @@ addresses for dev servers.
 |---|---|
 | **Owner** | You. The one email in the hub's settings |
 | **Guest** | Someone who joined a Pi: one of Pi's people, with a role there |
+| **Admission** | What a guest without an email is known by: a random id in a cookie at that Pi's address. It counts once the Pi names it |
 | **Machine** | A computer without a Pi, which runs `pi-env`. People read "computer" |
 | **Host** | Anything connected to the hub: a Pi or a machine |
 | **Link** | A host's open connection to the hub |
@@ -96,7 +97,7 @@ packages/
       sign-in/        Better Auth, who may sign in
       hosts/          what is connected, pairing, credentials
       relay/          links and channels
-      door/           coming in at an address that is only for some: tickets and cookies
+      door/           coming in at an address that is only for some: tickets, cookies, and the page that asks how to join
       visits/         opening a Pi: who may, and the list for the switcher
       guests/         whom each Pi lets in, as it last reported
       home/           the list of Pis
@@ -140,10 +141,10 @@ Tests: Vitest. Add another dependency only with a reason written down.
 | Accounts and browser sessions | Better Auth | The hub asks it, and drops what is over |
 | Which hosts exist, their names and addresses | Hub, `hosts` | The hub shows them, also inside a Pi |
 | Whether a host is online | Hub, `relay` (in memory) | Never stored |
-| Which browser may open which address | Hub, `door`: a signed cookie, nothing stored | A visit is a sign-in at one address, and lasts as long. What is there, and who may open it, is asked each time |
+| Which browser may open which address | Hub, `door`: a signed cookie, nothing stored | A visit is a sign-in at one address, and lasts as long. An admission lasts as long as its Pi names it. What is there, and who may open it, is asked each time |
 | Published pages: files, links, who may read them | Hub, `pages` | The Pi that made one asks for a change |
 | Which hub a Pi is connected to, and its secret | That Pi's plugin, the secret in Pi's vault | The hub has the hash |
-| **Who may enter a Pi: links, people, which email is whom** | **Pi itself** | The plugin reports the emails of those with a role. The hub keeps the last report |
+| **Who may enter a Pi: links, people, which email or admission is whom** | **Pi itself** | The plugin reports those with a role. The hub keeps the last report |
 | **What a person may do in a Pi** | **Pi itself (roles)** | The hub never knows |
 | Which of Pi's machines is which computer | That Pi's plugin, `machines` | It follows the hub's list, which comes over the link |
 | Dev servers | A Pi's own computer: its plugin, `forwards`. A machine: its pi-env | The hub knows only how their addresses are made |
@@ -230,31 +231,51 @@ Each Pi has its own address, such as `mac.example.com`. Private pages and dev se
 
 1. The owner, or whoever Pi lets share: **Share → Create link**, Pi's own window. The link is `https://mac.example.com/_pi-roam/invite/<secret>`, also when it was made at the
    Pi's local address or in the Mac app (`PublicAddresses`, a relay's `joinUrl`).
-2. Whoever opens it signs in at the hub, if they aren't, and comes back as at **Opening a Pi**, only straight to Pi's invite page.
-3. The hub tells the Pi that this is someone who joins, with this email. Pi asks for their name, makes them a person with the link's role, and signs them in.
-4. The plugin tells the hub whole which emails may enter now, and only then does Pi's page hear that it worked (`joined`). It goes on, and the hub lets it.
-5. On another device they sign in at the hub and open the Pi, as the same person.
+2. The address sends them to the hub, as at **Opening a Pi**. Whoever is signed in there comes back as themself, only straight to Pi's invite page.
+3. Everyone else is asked by the hub's page (`/join`): **Continue**, or **Continue with email**, which leads through the sign-in and back to step 2.
+4. The hub tells the Pi that this is someone who joins, with this email or admission. Pi asks for their name, makes them a person with the link's role, and signs them in.
+5. The plugin tells the hub whole who may enter now, and only then does Pi's page hear that it worked (`joined`). It goes on, and the hub lets it.
+6. With an email they sign in at the hub on another device and open the Pi, as the same person.
 
 - **Someone who is in already** is told to the Pi as themself, also with a link, and gets its role. A used, expired or revoked link says so, in Pi's words.
 - **The owner is led past the page:** they have everything, and would only use the link up.
-- **The hub calls a Pi's people by their email,** and Pi has it as their identity (`SignInFlow`). So neither the hub nor the plugin keeps a list, and
+- **The hub calls a Pi's people by their email or admission** (`Who`), and Pi has that as their identity (`SignInFlow`). So neither the hub nor the plugin keeps a list, and
   nothing has to be brought in line. With another email someone is another person.
 - **Only the invite page is open to someone who joins** (`isInvite`): what is below `INVITE_PATH`, no WebSocket. The hub judges it for each request, and the plugin again.
+- **Nothing is used up before someone types a name.** A chat app's preview of a link gets the hub's page, and the Pi hears nothing of it.
 - **The secret is in the path,** since a sign-in on the way loses what is after `#`. It is in no log of ours, and Pi's page sends no `Referer`. While someone signs in, the hub's
   database has it as the page to go back to: until they are back, or for ten minutes.
 - **In the hub's app** a link opens in the frame like any page of a Pi's. No other Pi can show that page. It can lead there, as any link can, which gives a role to whoever follows it and
   nothing to that Pi.
 - **Beside Radius** Pi has one address for links. While Radius has remote access on, we leave it that, as we do the dev servers (`forwards/device.ts`).
 
+**Without an email** (`features/door/`)
+
+- **There is no account and nothing stored:** Better Auth isn't involved, and the hub hears of them from the Pi alone. **Continue** gives the browser an admission: a random id in
+  a `__Host-` cookie at that Pi's address, signed for there. Until the Pi names it, it opens the invite page and nothing else.
+- **They have that one Pi in that one browser.** No list at the hub, so no switcher, no app, no other Pi, private page or dev server. A home screen that keeps cookies of its own, as
+  an iPhone's does, is another browser.
+- **They are asked at every link,** until a Pi lets them in, so nobody is held to an earlier choice. Behind the choice the link's secret is after the `#`, by which the invite page is
+  told from a link. That way it doesn't pass the hub again.
+- **Each choice makes a new admission,** also where one is that doesn't count. Whoever had this browser before may know that one, and would be let in with it. One that counts stays,
+  and its person gets the link's role.
+- **Only the hub's page can choose:** it leads to `/__admit` with the state's hash, which another page doesn't know. Led there without it, or after ten minutes, they are asked again.
+- **A sign-in goes before an admission.** But the hub is only asked when neither counts: a browser that is in without an email stays so there, also after a sign-in at the hub.
+- **Their sign-in in Pi is all there is of them** (kind `admission`): once the last one ended, they are out. **Signing out is final,** which Pi doesn't ask about. Their
+  profile says so, beside Pi's **Sign out**. Afterwards, and when they were removed, a page says that they need a new link. An admission that counts nowhere stays
+  in the browser for that: else the page would lead to a sign-in they never had.
+- The cookie is renewed at each page load, with the answer for the switcher: no browser keeps one for longer than 400 days.
+
 **Who is in** (`plugin/people/`)
 
-- Those with a role (`RolePersons`) and an email as identity. **Global → Gangway → People** lists them by name and email for an owner, not for an Admin or an agent (rule 11).
+- Those with a role (`RolePersons`) and an email as identity, or an admission that is signed in. **Global → Gangway → People** lists them by name and email for an owner, not for an Admin or an agent (rule 11).
   Pi's own list has no emails, and a name anyone can type isn't enough to know who used a link. Removing them there is Pi's own (`AllPeople.removePerson`).
 - Removed, or without their last role, they are out at the hub at once. Invited again, or back by a link that still works, they are a new
   person: old roles don't come back.
 - **Two emails can end up as one person** where Pi stops within the milliseconds in which two use a link for one. That is Pi's to mend, and almost never happens.
 - **The report** goes whole, at each connect and each change, one after the other. One the hub didn't take is tried again: it may be what puts someone out. Until then
-  Pi refuses them itself. A plain request and not a message on the link: its answer says that the hub took it. 200 people at most, so that it has a bound.
+  Pi refuses them itself. A plain request and not a message on the link: its answer says that the hub took it. 200 people at most, so that it has a bound:
+  those with an email, then the others, the first to come first. So nobody is put out by whoever comes later.
 - **Nothing is reported before Pi's people are read:** an empty report would throw every guest out at each update of the plugin.
 - People and links stay after **Disconnect**. The links work again once the Pi is back at the same address.
 
@@ -287,6 +308,7 @@ Each Pi has its own address, such as `mac.example.com`. Private pages and dev se
 - **The hub answers its list itself, at the Pi's own address** (`/__pis`), for whoever has the visit. So a guest gets only the Pis they may open, no Pi asks on
   someone's behalf, and a Pi's secret lists nothing.
 - What a page of a Pi can ask, that Pi's plugins can too: the names and addresses of that person's Pis. All are the same owner's, so we accept it.
+- **Someone without an email has no menu:** the answer names no hub, by which the page knows it.
 - It is asked when a page loads and when the menu opens, never on a timer: each question counts as use of the sign-in.
 - **At a Pi's local address there is no hub in between, so no list:** its owner gets a link to the hub, others nothing. The page tells by whether the hub answered.
 - **In the Mac app it opens the browser:** the app hands every link elsewhere to it, which a plugin can't change. Best later: Pi's app opens a Pi by its address
@@ -398,9 +420,12 @@ A mistake here can give someone a shell on your computers. These are requirement
 7. Tickets and codes are random, short-lived and single use. Codes typed by people have attempt limits.
 8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
 9. Everything from outside is checked and bounded: sizes, counts, waiting times.
-10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach with an email of their own:** the hub's list, which is empty, and a Pi's invite
-    page, 120 requests a minute from one address, where only a link's secret does anything. So they can learn whether a Pi of some name exists, and
-    not what it is called now. All strangers together can take no more of a Pi's channels than one person.
+10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:** a Pi's invite page, 120 requests a minute from one
+    address, where only a link's secret does anything. So they can learn whether a Pi of some name exists, and not what it is called now. All strangers together can take
+    no more of a Pi's channels than one person, so many of them can keep others from joining, and nobody from what they have. With an email of their own they also see the hub's
+    list, which is empty.
+    **A guest without an email** has what the Pi gave them, there and nowhere else. Their cookie is worth nothing at another address, altered, or once the Pi no longer names it. Whoever
+    copies it is them, as with any sign-in.
 11. Agents get no tool of ours to add people, connect hosts or change the hub. The one exception is publishing pages (section 11): a session's own agents alone, only their
     Pi's own pages, and a person can switch it off in Pi. Dev servers they open with Pi's tools are for the owner alone.
 
@@ -477,7 +502,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 | Done | In `npm run test:pi`, with real Pis and Chrome |
 |---|---|
 | One Pi, one owner | Chat, terminal and files in another browser. It comes back after the hub or the Pi restarted. A link that died silently: in both ends' own tests |
-| Guests by link | A link made at the local address, for one: the guest joins, is the same on a phone and in the hub's app, gets another role as themself, and is out within five seconds of being removed. A stranger with the used link |
+| Guests by link | A link made at the local address, for one: the guest joins, is the same on a phone and in the hub's app, gets another role as themself, and is out within five seconds of being removed. A stranger with the used link. Without an email: joining at 390 px, coming back, being removed, signing out |
 | Several Pis | From one to the other in two taps at 390 px |
 | On a home screen | Chrome as an installed app at 390 px: in, switching, Back, opening again, signing out, a sign-in that ended, an offline Pi. In Safari's engine once by hand, with a scripted Pi |
 | Published pages | An agent publishes, a stranger reads, it changes behind its link, and is gone after deleting |
@@ -492,7 +517,8 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
   Linux and one in the Mac app, and was updated there. The rest was tried on Docker in a Debian container.
 - The service that `pi-env install` sets up. A computer beside one at Radius, or with an Intel processor.
 - Controlling a screen. The remote desktop did show a Mac's screen through the hub.
-- Pi's invite links beside Radius with remote access on: with a plugin in Radius's place only. A link in a mail or chat app, whose browser may not be the one that keeps the sign-in.
+- Pi's invite links beside Radius with remote access on: with a plugin in Radius's place only. A link in a mail or chat app, whose browser may not be the one that keeps the
+  sign-in, or the admission.
 - A real Pi's download that runs while its guest is removed. Publishing from another machine than the Pi's own. A reader of a page who stalls for a minute.
 
 **Later, if wanted:** public dev servers, saved links to friends' Pis that open in a new tab, opening other Pis inside the Mac app.

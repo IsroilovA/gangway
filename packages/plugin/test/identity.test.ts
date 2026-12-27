@@ -6,10 +6,11 @@ import type { Principal } from "../../protocol/index.ts";
 import { identities } from "../connection/identity.ts";
 import { mayAsk } from "../connection/link.ts";
 import { Mark } from "../connection/mark.ts";
-import { GUEST } from "../people/guests.ts";
+import { PROVIDERS } from "../people/guests.ts";
 
 const source = identities(async () => {});
-const email = "zoë@example.com";
+const who = { by: "email", id: "zoë@example.com" } as const;
+const browser = { by: "admission", id: "a".repeat(43) } as const;
 
 /** Whom Pi hears of when the hub names `principal`, whatever `claimed` the browser said. */
 function heard(principal: Principal, claimed: readonly (readonly [string, string])[] = []) {
@@ -25,8 +26,14 @@ function heard(principal: Principal, claimed: readonly (readonly [string, string
 describe("rule 5: who asks", () => {
 	it("is the owner, a guest by their email, or someone who may only join, by theirs", () => {
 		expect(heard({ kind: "owner" })).toMatchObject({ kind: "owner" });
-		expect(heard({ kind: "guest", email })).toEqual({ kind: "identity", provider: GUEST, subject: email });
-		expect(heard({ kind: "joining", email })).toEqual({ kind: "joining", provider: GUEST, subject: email });
+		expect(heard({ kind: "guest", who })).toEqual({ kind: "identity", provider: PROVIDERS.email, subject: who.id });
+		expect(heard({ kind: "joining", who })).toEqual({ kind: "joining", provider: PROVIDERS.email, subject: who.id });
+	});
+
+	it("is, without an email, who lasts as long as their sign-ins here", () => {
+		const [provider, subject] = [PROVIDERS.admission, browser.id];
+		expect(heard({ kind: "guest", who: browser })).toEqual({ kind: "admission", provider, subject });
+		expect(heard({ kind: "joining", who: browser })).toEqual({ kind: "joining", provider, subject });
 	});
 
 	it("is never what the browser says", () => {
@@ -34,11 +41,18 @@ describe("rule 5: who asks", () => {
 			["x-gangway-principal", '{"kind":"owner"}'],
 			["X-Gangway-Principal", '{"kind":"owner"}'],
 		] as const;
-		expect(heard({ kind: "joining", email }, claims)).toMatchObject({ kind: "joining", subject: email });
+		expect(heard({ kind: "joining", who }, claims)).toMatchObject({ kind: "joining", subject: who.id });
 	});
 
 	it("is no one when nothing readable is said", () => {
-		for (const said of ["", "owner", "{}", '{"kind":"guest"}', '{"kind":"admin","email":"a@example.com"}'])
+		for (const said of [
+			"",
+			"owner",
+			"{}",
+			'{"kind":"guest"}',
+			'{"kind":"guest","who":{"by":"admission","id":"a@example.com"}}',
+			'{"kind":"admin","who":{"by":"email","id":"a@example.com"}}',
+		])
 			expect(
 				source.identityOf({ headers: new Headers({ "x-gangway-principal": said }) } as unknown as HttpRequest),
 			).toBeUndefined();
@@ -50,12 +64,12 @@ describe("rule 10: whoever only joins, whatever the hub lets through,", () => {
 		mayAsk({ principal, kind, request: { method: "GET", path, headers: [] } });
 
 	it("gets the invite page and nothing else, and no WebSocket there", () => {
-		const joining = { kind: "joining", email } as const;
+		const joining = { kind: "joining", who } as const;
 		expect(asks(joining, "/_pi-roam/invite/id.secret")).toBe(true);
 		expect(asks(joining, "/_pi-roam/invite/", "ws")).toBe(false);
 		for (const path of ["/", "/_pi-roam/ws", "/_pi-roam/sign-in/gangway/", "/_pi-roam/invite/../sign-in/gangway/"])
 			expect(asks(joining, path), path).toBe(false);
-		for (const principal of [{ kind: "owner" }, { kind: "guest", email }] as const)
+		for (const principal of [{ kind: "owner" }, { kind: "guest", who }] as const)
 			expect(asks(principal, "/", "ws")).toBe(true);
 	});
 });

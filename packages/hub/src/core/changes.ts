@@ -71,7 +71,7 @@ export function createChanges({ features, standing, log }: Parts) {
 				path: CHANGES_PATH,
 				access: "signed-in",
 				handle: async ({ person }) => {
-					const theirs = [...streams].filter((stream) => stream.person.email === person.email);
+					const theirs = [...streams].filter((stream) => stream.person.who.id === person.who.id);
 					if (theirs.length >= STREAMS_MAX) return refusal(429, "too_many_attempts");
 					const body = new Readable({ highWaterMark: UNREAD_MAX, read: () => {} });
 					const stream: Stream = { person, body, seen: "" };

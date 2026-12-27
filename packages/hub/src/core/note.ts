@@ -21,21 +21,23 @@ const escaped = (text: string): string => text.replace(/[&<>"]/g, (letter) => ES
 type Note = {
 	readonly title: string;
 	readonly text?: string;
-	/** Its button. `hub`: the hub's address, where it leads, out of the hub's frame, which may show the note. */
-	readonly act?: { readonly text: string; readonly hub: string };
+	/** Its button. It leads out of the hub's frame. */
+	readonly act?: { readonly text: string; readonly to: string };
+	/** The hub's address, where its frame may show the note. */
+	readonly framer?: string;
 	readonly again?: boolean;
 };
 
 /** `again`: the page loads itself again every few seconds, so it goes on by itself. */
-export function note({ title, text, act, again = false }: Note, status: number): Answer {
+export function note({ title, text, act, framer = "'none'", again = false }: Note, status: number): Answer {
 	const refresh = again ? '<meta http-equiv="refresh" content="2">' : "";
-	const button = act === undefined ? "" : `<a href="${escaped(act.hub)}" target="_top">${escaped(act.text)}</a>`;
+	const button = act === undefined ? "" : `<a href="${escaped(act.to)}" target="_top">${escaped(act.text)}</a>`;
 	const more = text === undefined ? "" : `<p>${escaped(text)}</p>`;
 	const html = `<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">${refresh}
 <title>${escaped(title)}</title><style>${STYLE}</style>
 <main><h1>${escaped(title)}</h1>${more}${button}</main></html>`;
 	const answer = page(html, status);
-	const policy = `${POLICY}; frame-ancestors ${act?.hub ?? "'none'"}`;
+	const policy = `${POLICY}; frame-ancestors ${framer}`;
 	return { ...answer, headers: [...answer.headers, ["content-security-policy", policy]] };
 }

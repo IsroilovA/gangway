@@ -11,6 +11,7 @@ import { createServer, type Server } from "node:tls";
 import { type PageInfo, parseHubMessage } from "@gangway/protocol";
 import type { Browser, Frame, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { aloneAt } from "../packages/hub/src/features/door/contract.ts";
 import { makeOwnerLink } from "../packages/hub/src/features/sign-in/owner-link.ts";
 import { connectHost, ownerBrowser, providerEnv, type TestHub, testHub } from "../packages/hub/test/support/hub.ts";
 import type { ScriptedHost } from "../packages/hub/test/support/scripted-host.ts";
@@ -228,6 +229,40 @@ describe("rule 4: a page of one Pi", () => {
 		await page.waitForURL(mac("/__leave"));
 		await page.goto(mac("/still-in"));
 		await page.getByText("the page of mac").waitFor();
+	});
+});
+
+describe("rule 4: a guest without an email, led to a page of another Pi,", () => {
+	it("is asked at every link, and has no cookie but the one of their own choice", async () => {
+		const context = await browser.newContext({ ignoreHTTPSErrors: true });
+		const guest = await context.newPage();
+		const admission = async () =>
+			(await context.cookies(hub.at("mac"))).find(({ name }) => name === "__Host-admission")?.value;
+		// The page of an address where nobody has to sign in, as any website is.
+		const hostile = await publish(hub, vps, { public: true, files: { "index.html": "<h1>elsewhere</h1>" } });
+		const plant = async () => {
+			await guest.goto(hostile.address);
+			await guest.evaluate((macUrl) => {
+				for (const more of ["", "; Domain=example.com", "; Domain=mac.example.com"]) {
+					// biome-ignore lint/suspicious/noDocumentCookie: as an attacker does.
+					document.cookie = `__Host-admission=planted; Path=/; Secure${more}`;
+				}
+				return fetch(`${macUrl}/__leave`, { mode: "no-cors", credentials: "include" }).catch(() => {});
+			}, hub.at("mac"));
+		};
+		await plant();
+		reached.length = 0;
+		await guest.evaluate((url) => location.assign(url), mac(`/__admit?${new URLSearchParams({ to: LINK })}`));
+		await guest.waitForURL(`${hub.settings.hub}/join?**`);
+		expect(await admission()).toBeUndefined();
+		expect(reached).toEqual([]);
+		await guest.goto(hub.settings.hub + aloneAt(new URL(guest.url()).search));
+		await guest.getByText("the page of mac").waitFor();
+		const own = await admission();
+		expect(own).toMatch(/^[\w-]{43}\.[\w-]{43}$/);
+		await plant();
+		expect(await admission()).toBe(own);
+		await context.close();
 	});
 });
 

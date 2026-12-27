@@ -3,13 +3,16 @@
 import { Stack } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { pageHold, type ThingSettingsProps, thingPage } from "@earendil-works/pi-roam/v1/web";
+import { profileRow } from "@earendil-works/pi-roam/v1/web/preferences";
 import { ConnectionSettings, Disconnect } from "./connection/settings.tsx";
 import { GangwayConnection } from "./contract.ts";
 import { GangwayLogo } from "./logo.tsx";
 import { ComputersRow, machinesPage } from "./machines/settings.tsx";
 import { messages } from "./messages.ts";
 import { pagesPage } from "./pages/settings.ts";
+import { OnlyHere } from "./people/only-here.tsx";
 import { PeopleSettings } from "./people/settings.tsx";
+import { gangwayPlugin } from "./plugin.ts";
 import { Switcher } from "./switcher/switcher.tsx";
 
 export default defineFacet((_host, self) => {
@@ -23,6 +26,7 @@ export default defineFacet((_host, self) => {
 	pagesPage(self);
 	machinesPage(self);
 	pageHold(self, Switcher);
+	profileRow(self, { slot: "profile", part: gangwayPlugin.id("only-here"), component: OnlyHere });
 	self.contribute(Translations, messages.translations);
 });
 

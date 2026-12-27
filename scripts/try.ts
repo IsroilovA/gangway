@@ -36,7 +36,7 @@ Then, in any order:
 - Another Pi:   connect the second one too. The menu with your Pi's name, at the top, goes from one to the other.
 - The app:      in Chrome, install the hub as an app. It opens your Pis inside.
 - A guest:      in a session, press the person above the message field, then Create link. Open the link in a private
-                window, sign in as "guest", and type a name.
+                window, choose Continue, and type a name. With email, sign in as "guest".
 - A page:       ask the agent to "publish a page". The hub lists it under Pages.
 - A computer:   at the hub, Computers, Add a computer. Paste the command into another terminal: nothing is installed.
                 Then make a new project in Pi, with a folder on that computer.

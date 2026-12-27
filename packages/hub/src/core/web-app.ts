@@ -52,8 +52,8 @@ export function webApp(folder: string, features: readonly Feature[]): Feature {
 					const seen = pages.filter(
 						({ access }) => judge(access, { person, host: undefined }, undefined) === "allow",
 					);
-					const { email, owner } = person;
-					return json({ email, owner, pages: seen.map(({ path }) => path) } satisfies Me);
+					const { who, owner } = person;
+					return json({ email: who.id, owner, pages: seen.map(({ path }) => path) } satisfies Me);
 				},
 			}),
 			route({

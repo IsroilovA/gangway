@@ -8,6 +8,7 @@ import {
 	encodeEnd,
 	GUESTS_MAX,
 	GuestReport,
+	inviteAt,
 	isInvite,
 	openedChannel,
 	parsed,
@@ -69,19 +70,24 @@ describe("the hub's control message", () => {
 		expect(parseHubMessage(JSON.stringify(open))).toEqual(open);
 	});
 
-	it("opens nothing for no one, a guest without an email, or someone of a kind we don't know", () => {
+	it("opens nothing for no one, a guest it doesn't name, or someone of a kind we don't know", () => {
 		const by = (principal?: object) => parseHubMessage(JSON.stringify({ ...open, principal }));
-		const email = "guest@example.com";
+		const who = { by: "email", id: "guest@example.com" };
+		const admission = { by: "admission", id: "a".repeat(43) };
 		for (const kind of ["guest", "joining"])
-			expect(by({ kind, email })).toEqual({ ...open, principal: { kind, email } });
+			for (const each of [who, admission])
+				expect(by({ kind, who: each })).toEqual({ ...open, principal: { kind, who: each } });
 		for (const none of [
 			undefined,
 			{ kind: "guest" },
-			{ kind: "guest", email: "" },
-			{ kind: "joining", email: "a b" },
+			{ kind: "guest", who: { by: "email", id: "" } },
+			{ kind: "joining", who: { by: "email", id: "a b" } },
+			{ kind: "guest", who: { by: "admission", id: who.id } },
+			{ kind: "guest", who: { by: "email", id: admission.id } },
+			{ kind: "guest", who: { by: "name", id: "Bob" } },
 		])
 			expect(by(none)).toBeUndefined();
-		expect(by({ kind: "admin", email })).toBeUndefined();
+		expect(by({ kind: "admin", who })).toBeUndefined();
 	});
 
 	it("says which computers there are", () => {
@@ -107,14 +113,14 @@ describe("the hub's control message", () => {
 });
 
 describe("a report of guests", () => {
-	const guest = "guest@example.com";
-	it("is a list of emails", () => {
+	const guest = { by: "email", id: "guest@example.com" };
+	it("is a list of who they are", () => {
 		expect(GuestReport({ guests: [] })).toBe(true);
-		expect(GuestReport({ guests: [guest] })).toBe(true);
+		expect(GuestReport({ guests: [guest, { by: "admission", id: "a".repeat(43) }] })).toBe(true);
 		expect(GuestReport({ guests: Array(GUESTS_MAX).fill(guest) })).toBe(true);
 	});
 
-	it("is none when it is too long, or names someone by what is no email", () => {
+	it("is none when it is too long, or names someone by what is nobody", () => {
 		expect(GuestReport({ guests: Array(GUESTS_MAX + 1).fill(guest) })).toBe(false);
 		expect(GuestReport({})).toBe(false);
 		for (const email of [
@@ -126,7 +132,10 @@ describe("a report of guests", () => {
 			"a@example.com\u200b",
 			"a@@example.com",
 		])
-			expect(GuestReport({ guests: [email] })).toBe(false);
+			expect(GuestReport({ guests: [{ by: "email", id: email }] }), email).toBe(false);
+		for (const id of ["", "a".repeat(42), "a".repeat(44), `${"a".repeat(42)}.`, "guest@example.com"])
+			expect(GuestReport({ guests: [{ by: "admission", id }] }), id).toBe(false);
+		expect(GuestReport({ guests: ["guest@example.com"] })).toBe(false);
 	});
 });
 
@@ -149,6 +158,10 @@ describe("Pi's invite page, all that someone who joins may ask for,", () => {
 		["/x/../_pi-roam/invite/", false],
 		["/?/_pi-roam/invite/", false],
 	])("%s: %s", (path, is) => expect(isInvite(path)).toBe(is));
+});
+
+it("the invite page behind a choice has the link's secret where no server reads it", () => {
+	expect(inviteAt("/_pi-roam/invite/0199.s3cret?utm=x")).toBe("/_pi-roam/invite/#0199.s3cret");
 });
 
 describe("a frame", () => {

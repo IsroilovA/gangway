@@ -21,7 +21,7 @@ You run it yourself.
 - **Open any of your Pis from anywhere.** Chats, terminals and files, after one sign-in with your email or Google.
 - **Go from one Pi to the next** in the menu at the top of each.
 - **Put them on your phone** as one app on the home screen.
-- **Invite people.** Send one of Pi's own invite links. They sign in with their email, and see only what you shared.
+- **Invite people.** Send one of Pi's own invite links. They need no account, and see only what you shared.
 - **Publish what an agent made,** such as a report or a small site. It gets a link that works while the Pi is off, and only you can open it unless you make
   it public.
 - **Use computers that have no Pi.** One command adds a Mac or a Linux machine, and your Pis can work there.

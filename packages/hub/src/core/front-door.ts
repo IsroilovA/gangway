@@ -11,7 +11,7 @@ import {
 import { type Duplex, pipeline, Readable } from "node:stream";
 import { parsed } from "@gangway/protocol";
 import { type Access, type Caller, judge, type Person } from "./access.ts";
-import { type Answer, outOfFrame, redirect, refusal } from "./answer.ts";
+import { type Answer, outOfFrame, redirect, refusal, withCookies } from "./answer.ts";
 import { Attempts } from "./attempts.ts";
 import { readBody } from "./body.ts";
 import type { Feature } from "./feature.ts";
@@ -93,7 +93,8 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 			const loads = isPageLoad({ method: route.method, headers: request.headers });
 			// A page of the owner's leads a guest to their own.
 			if (verdict === "forbidden") return loads ? redirect("/") : refusal(403, "forbidden");
-			return loads ? redirect(signInPage(url.pathname + url.search)) : refusal(401, "signed_out");
+			if (!loads) return refusal(401, "signed_out");
+			return route.signedOut?.({ query: url.searchParams }) ?? redirect(signInPage(url.pathname + url.search));
 		}
 		if (!mayTry(route, request, caller.host?.id)) return route.beyond ?? refusal(429, "too_many_attempts");
 
@@ -111,8 +112,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 		const ask = { ...caller, host: caller.host?.id, params, body, query: url.searchParams, headers: request.headers };
 		// `judge` allowed it, so what the route's access grants is there.
 		const answer = await route.handle(ask as Parameters<Route["handle"]>[0]);
-		const kept = cookies.map((cookie) => ["set-cookie", cookie] as const);
-		return { ...answer, headers: [...answer.headers, ...kept] };
+		return withCookies(answer, cookies);
 	};
 
 	const answerAnywhere = async (place: Place | undefined, request: IncomingMessage, response: ServerResponse) => {

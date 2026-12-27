@@ -18,13 +18,16 @@ export function PeopleSettings() {
 	if (ours.kind !== "ready" || all.kind !== "ready" || pis.kind !== "ready") return null;
 	const people = pis.held.plain;
 	const names = new Map(all.rows.map(({ person, name }) => [person, name]));
-	const guests = ours.held.data.guests.map((guest) => ({ ...guest, name: names.get(guest.person) ?? guest.email }));
+	const guests = ours.held.data.guests.map(({ person, who }) => {
+		const known = who.by === "email" ? who.id : t("noEmail");
+		return { person, known, name: names.get(person) ?? known };
+	});
 	if (guests.length === 0) return null;
 	return (
 		<Stack align="stretch" data-gangway-people="" gap="xxSmall">
 			<RowHeading>{t("people")}</RowHeading>
 			<RowList>
-				{guests.map(({ person, name, email }) => (
+				{guests.map(({ person, name, known }) => (
 					<ValueRow
 						control={
 							<Button
@@ -35,9 +38,9 @@ export function PeopleSettings() {
 								{t("remove")}
 							</Button>
 						}
-						data={{ "data-gangway-guest": email }}
-						description={email}
-						key={email}
+						data={{ "data-gangway-guest": known }}
+						description={known}
+						key={person}
 						label={name}
 					/>
 				))}

@@ -467,6 +467,20 @@ describe("it comes back by itself, with the open page,", () => {
 	});
 });
 
+/** A link to the open session in `page`, for one person, as Pi's Share makes it. */
+async function makeLink(page: Page): Promise<string> {
+	await page.locator("[data-coding-here]").click();
+	await page.locator("[data-things-invite-open]").click();
+	await page.locator("[data-things-invite-options]").click();
+	await page.getByRole("combobox", { name: "Uses" }).click();
+	await page.getByRole("option", { name: "One use" }).click();
+	await page.locator("[data-things-invite-go]").click();
+	const link = await page.locator("[data-things-invite-url]").inputValue();
+	await page.reload();
+	await page.locator("[data-coding-here]").waitFor();
+	return link;
+}
+
 describe("a guest by one of Pi's invite links", () => {
 	/** One person with two browsers that share nothing: at a desk, and with a phone. */
 	let desk: Page;
@@ -481,19 +495,6 @@ describe("a guest by one of Pi's invite links", () => {
 		await page.keyboard.press("Enter");
 	};
 	const seesChat = (page: Page) => page.getByText("You said: hello from away").first().waitFor();
-	/** A link to the open session in `page`, for one person, as Pi's Share makes it. */
-	const makeLink = async (page: Page): Promise<string> => {
-		await page.locator("[data-coding-here]").click();
-		await page.locator("[data-things-invite-open]").click();
-		await page.locator("[data-things-invite-options]").click();
-		await page.getByRole("combobox", { name: "Uses" }).click();
-		await page.getByRole("option", { name: "One use" }).click();
-		await page.locator("[data-things-invite-go]").click();
-		const link = await page.locator("[data-things-invite-url]").inputValue();
-		await page.reload();
-		await page.locator("[data-coding-here]").waitFor();
-		return link;
-	};
 	const join = async (page: Page, name: string) => {
 		await page.getByRole("textbox", { name: "Your name" }).fill(name);
 		await page.getByRole("button", { name: "Join" }).click();
@@ -616,6 +617,63 @@ describe("a guest by one of Pi's invite links", () => {
 		await home.locator(`[data-gangway-guest="${email}"]`).waitFor({ state: "detached" });
 		await desk.goto(PI());
 		await isOut(desk);
+	});
+});
+
+describe("a guest without an email", () => {
+	let guest: Page;
+	const row = () => home.locator('[data-gangway-guest="No email"]');
+	const isOut = () => guest.getByText("You no longer have access").waitFor({ timeout: 5_000 });
+	/** Opens a new link in a browser that knows nothing, on a phone, and is in. */
+	const join = async (name: string) => {
+		const link = await makeLink(away);
+		guest = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
+		await guest.goto(link);
+		await guest.getByRole("heading", { name: "Join this Pi" }).waitFor();
+		await guest.getByRole("link", { name: "Continue", exact: true }).click();
+		await guest.getByRole("textbox", { name: "Your name" }).fill(name);
+		await guest.getByRole("button", { name: "Join" }).click();
+		await guest.getByText("You said: hello from away").first().waitFor();
+		return link;
+	};
+	afterAll(async () => {
+		await guest?.context().close();
+	});
+
+	it("chooses so at the link, gives their name, and is in with that browser, also when they come back", async () => {
+		const link = await join("Gus");
+		await row().getByText("Gus").waitFor();
+		await guest.goto(PI());
+		await guest.getByRole("link", { name: /your settings/ }).waitFor();
+		// Pi's own sign-in is lost before the cookie is.
+		await guest.evaluate(() => localStorage.clear());
+		await guest.goto(`${PI()}/?app=pi.coding.app`);
+		await guest.getByText("You said: hello from away").first().waitFor();
+		expect(await guest.locator("[data-gangway-switcher], [data-gangway-to-hub]").count()).toBe(0);
+		// It was for one.
+		const late = await (await browser.newContext()).newPage();
+		await late.goto(link);
+		await late.getByRole("link", { name: "Continue", exact: true }).click();
+		await late.getByText("This link is used up").waitFor();
+		await late.context().close();
+	});
+
+	it("is out at once when they are removed", async () => {
+		await home.getByRole("button", { name: "Remove Gus" }).click();
+		await home.locator("[data-gangway-remove-confirm]").getByRole("button", { name: "Remove" }).click();
+		await isOut();
+		await row().waitFor({ state: "detached" });
+	});
+
+	it("is told before they sign out that it is final, and after", async () => {
+		await guest.context().close();
+		await join("Hal");
+		await guest.goto(`${PI()}/?modal=pi.chrome.me/profile`);
+		await guest.getByText("If you sign out, you need a new link to come back.").waitFor();
+		await guest.goto(`${PI()}/?modal=pi.chrome.me`);
+		await guest.locator("[data-me-sign-out]").click();
+		await guest.getByText("To come back, ask for a new link.").waitFor();
+		await row().waitFor({ state: "detached" });
 	});
 });
 

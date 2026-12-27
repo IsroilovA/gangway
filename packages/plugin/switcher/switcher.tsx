@@ -17,10 +17,11 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect, useState } from "react";
-import { OpenPis, PIS_PATH, parsed } from "../../protocol/index.ts";
+import type { OpenPis } from "../../protocol/index.ts";
 import { GangwayHub } from "../contract.ts";
 import { messages } from "../messages.ts";
 import { gangwayPlugin } from "../plugin.ts";
+import { askHere } from "./here.ts";
 
 const NAME = gangwayPlugin.id("switcher");
 
@@ -43,27 +44,22 @@ export function Switcher() {
 	}, [open]);
 	if (found === undefined) return null;
 	if (found === null) return <HubLink />;
+	// They are at this one without an email, and have nowhere else to go.
+	if (found.hub === undefined) return null;
 	return (
 		<TitleBarItem id={NAME}>
-			<PiMenu found={found} popup={popup} />
+			<PiMenu hub={found.hub} pis={found.pis} popup={popup} />
 		</TitleBarItem>
 	);
 }
 
-async function askHere(): Promise<OpenPis | undefined> {
-	try {
-		const response = await fetch(PIS_PATH);
-		return response.ok ? parsed(await response.text(), OpenPis) : undefined;
-	} catch {
-		return undefined;
-	}
-}
-
 function PiMenu({
-	found: { hub, pis },
+	hub,
+	pis,
 	popup,
 }: {
-	readonly found: OpenPis;
+	readonly hub: string;
+	readonly pis: OpenPis["pis"];
 	readonly popup: ReturnType<typeof usePopup>;
 }) {
 	const { t } = useMessages(messages);

@@ -84,8 +84,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		hosts,
 		relay,
 		addressFor,
-		signIn,
-		isGuestAt: (host, email) => guests.isGuestAt(host, email),
+		isGuestAt: (host, who) => guests.isGuestAt(host, who),
 		door,
 		homeScreen: homeScreenIn(join(webFolder, PI_HOME_SCREEN_FOLDER)),
 	});

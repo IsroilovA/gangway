@@ -13,6 +13,7 @@ import {
 	linkPath,
 	type MachineMessage,
 	parseHubMessage,
+	type Who,
 } from "@gangway/protocol";
 import { WebSocket } from "ws";
 import { Browser } from "./browser.ts";
@@ -79,12 +80,14 @@ export class ScriptedHost {
 		return all().at(-1) as ChannelOpen;
 	}
 
-	/** Tells the hub whom this host lets in. Answers the hub's status. */
-	async report(guests: readonly string[], secret = this.secret): Promise<number> {
+	/** Tells the hub whom this host lets in, by email or as said. Answers the hub's status. */
+	async report(guests: readonly (string | Who)[], secret = this.secret): Promise<number> {
 		const answer = await new Browser(this.#port).ask(`http://${this.#hub}${guestsPath(this.id)}`, {
 			method: "PUT",
 			headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-			body: JSON.stringify({ guests }),
+			body: JSON.stringify({
+				guests: guests.map((each) => (typeof each === "string" ? { by: "email", id: each } : each)),
+			}),
 		});
 		return answer.status;
 	}

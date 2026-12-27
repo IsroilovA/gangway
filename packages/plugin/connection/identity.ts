@@ -5,24 +5,28 @@ import type { Ctx, MessageData } from "@earendil-works/pi-roam/v1";
 import type { PageHeadScript } from "@earendil-works/pi-roam/v1/server";
 import type { RelayedIdentitySource, SignInProvider } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { LEAVE_PATH, SIGN_IN_ROUTE } from "../../protocol/index.ts";
-import { GUEST } from "../people/guests.ts";
+import { PROVIDERS } from "../people/guests.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { principalOf, RELAY } from "./mark.ts";
 
 const OWNER = gangwayPlugin.id("owner");
 
+/** What Pi takes a guest for: an admission can't be signed in again once its sign-ins ended. */
+const KINDS = { email: "identity", admission: "admission" } as const;
+
 export const ownerProvider = (title: MessageData): SignInProvider => ({ name: OWNER, title, routes: {} });
 
-/** `reported`: resolves once the hub knows that this email may enter, and so lets the page go on. */
-export const identities = (reported: (email: string, ctx: Ctx) => Promise<void>): RelayedIdentitySource => ({
+/** `reported`: resolves once the hub knows that whoever it calls `id` may enter, and so lets the page go on. */
+export const identities = (reported: (id: string, ctx: Ctx) => Promise<void>): RelayedIdentitySource => ({
 	relay: RELAY,
 	route: SIGN_IN_ROUTE,
 	leave: LEAVE_PATH,
 	identityOf: (request) => {
-		const who = principalOf(request);
-		if (who === undefined) return undefined;
-		if (who.kind === "owner") return { kind: "owner", provider: OWNER, subject: "owner" };
-		return { kind: who.kind === "guest" ? "identity" : "joining", provider: GUEST, subject: who.email };
+		const principal = principalOf(request);
+		if (principal === undefined) return undefined;
+		if (principal.kind === "owner") return { kind: "owner", provider: OWNER, subject: "owner" };
+		const { kind, who } = principal;
+		return { kind: kind === "joining" ? kind : KINDS[who.by], provider: PROVIDERS[who.by], subject: who.id };
 	},
 	joined: ({ subject }, ctx) => reported(subject, ctx),
 });

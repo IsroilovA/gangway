@@ -8,20 +8,25 @@ import type { Failure } from "./relay.ts";
 
 const STATUS: Readonly<Record<Failure, number>> = { malformed: 400, offline: 503, busy: 503, failed: 502, silent: 504 };
 
-/** `name`: what they may call the host. */
-export function failure(why: Failure, name: string, request: IncomingMessage, hub: string): Answer {
+type For = {
+	/** What they may call the host. */
+	readonly name: string;
+	/** Whether the hub has a list for them. */
+	readonly atHub: boolean;
+};
+
+export function failure(why: Failure, { name, atHub }: For, request: IncomingMessage, hub: string): Answer {
 	if (loadsInto({ method: request.method ?? "", headers: request.headers }) === undefined)
 		return refusal(STATUS[why], why);
-	const act = { text: "Your Pis", hub };
+	const more = { again: true, framer: hub, ...(atHub && { act: { text: "Your Pis", to: hub } }) };
 	return why === "offline"
 		? note(
 				{
 					title: `${name} is offline`,
 					text: "Its computer may be asleep. This page opens it once it's back.",
-					again: true,
-					act,
+					...more,
 				},
 				503,
 			)
-		: note({ title: `${name} didn't answer`, text: "This page keeps trying.", again: true, act }, 502);
+		: note({ title: `${name} didn't answer`, text: "This page keeps trying.", ...more }, 502);
 }

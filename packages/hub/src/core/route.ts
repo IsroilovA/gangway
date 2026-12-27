@@ -33,6 +33,8 @@ type RouteSpec<A extends Access, P extends string, B> = {
 	readonly limit?: Limit;
 	/** What it answers beyond the limit, where that isn't just a refusal. */
 	readonly beyond?: Answer;
+	/** For someone who isn't signed in and loads it as a page, where that isn't just the way to the sign-in. */
+	readonly signedOut?: (ask: { readonly query: URLSearchParams }) => Answer | undefined;
 	/** Part of the way into what the hub's frame shows. All else of the hub's that is asked for in there leaves it. */
 	readonly framed?: true;
 	/** A list of a page: that is told when it would get another answer (`changes.ts`). It asks for nothing but itself. */

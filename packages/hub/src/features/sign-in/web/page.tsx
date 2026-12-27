@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import { ask, wordsFor } from "../../../core/web/ask.ts";
+import { Logo } from "../../../core/web/logo.tsx";
 import { useAsked } from "../../../core/web/use-asked.ts";
 import type { Refused, SignInOption } from "../contract.ts";
 
@@ -49,13 +50,7 @@ export function Page() {
 				: wordsOf(refused);
 	return (
 		<main className="page middle">
-			<img
-				alt=""
-				className="logo"
-				height="72"
-				src={new URL("../../../core/web/logo.svg", import.meta.url).href}
-				width="72"
-			/>
+			<Logo />
 			<h1>Sign in</h1>
 			{said === undefined ? null : (
 				<p className="problem" role="alert">

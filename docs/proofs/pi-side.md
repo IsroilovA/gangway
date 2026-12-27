@@ -11,8 +11,8 @@ All from `@earendil-works/pi-roam`:
 | Part | From | Does |
 |---|---|---|
 | `Http`, `relays: [{ name, verify }]` | `/v1/server` | `verify` checks the secret and answers `{ origin }`. Asked only for requests on loopback that carry a forwarded header, so `x-forwarded-host` must be set |
-| `RelayedIdentities` | `/v1/server/sign-in` | `identityOf(request)` answers `{ kind: "owner" \| "identity" \| "joining", provider, subject }`. `route` names the sign-in route, `leave` where a signed-out page goes |
-| `SignInProviders` | `/v1/server/sign-in` | A title for each provider, with `routes: {}`. One for the owner, one for guests |
+| `RelayedIdentities` | `/v1/server/sign-in` | `identityOf(request)` answers `{ kind: "owner" \| "identity" \| "admission" \| "joining", provider, subject }`. `route` names the sign-in route, `leave` where a signed-out page goes |
+| `SignInProviders` | `/v1/server/sign-in` | A title for each provider, with `routes: {}`. One for the owner, two for guests: with and without an email |
 | `PageHeadScripts`, `when: "signedOut"` | `/v1/server` | Sends a signed-out page to the route |
 
 - **Links to a page inside Pi survive.** The route takes `#route=<path and query>` and opens it after signing in.
@@ -42,6 +42,8 @@ A token someone got through the hub also works at the local port for as long as 
 |---|---|---|
 | `PublicAddresses`, `{ kind: "relay", base, joinUrl }` | `/v1/server` | Pi's links are `<joinUrl>/<id>.<secret>`, wherever they are made. `base` is where a copied address of a page starts |
 | `RelayedIdentity` of kind `joining` | `/v1/server/sign-in` | Someone who may only use a link. Pi's sign-in route refuses them. A link makes them a person with this identity |
+| `RelayedIdentity` of kind `admission` | `/v1/server/sign-in` | A guest without an email. Pi signs them in again, as when the page lost its token, only while one of their sign-ins lives |
+| `SignIns.rows.ofProvider`, through `self.liveQuery` | `/v1/server/sign-in` | Live: the sign-ins of all admissions. They end with signing out, **End sign-ins** and being removed |
 | `RelayedIdentitySource.joined` | `/v1/server/sign-in` | Told once a link was used by one who joins, before the page hears of it. Pi waits for as long as it takes |
 | `SignInFlow.identities.ofProvider`, through `self.liveQuery` | `/v1/server/sign-in` | Subject → person. Ours is the email |
 | `RolePersons`, `{ workspace: PI_WORKSPACE }` | `/v1/server` | Live: everyone with a role anywhere, owners included |
@@ -50,6 +52,9 @@ A token someone got through the hub also works at the local port for as long as 
 - **All of the invite page is below `/_pi-roam/invite/`:** the page, its styles and fonts, and its `POST`. It is sent with `Referrer-Policy: no-referrer`, and takes the secret
   out of the address at once.
 - **Pi's route after a sign-in opens nothing below `/_`** (`#route=`), so the hub leads to the invite page itself.
+- **The page also takes the secret after a `#`.** Its own address is the bare one then.
+- **Pi's Sign out asks nothing,** and after it the page may load itself again before it gets to `leave`. A plugin can't add a question there, only a row in the person's profile
+  (`profileRow`, `/v1/web/preferences`).
 - **An identity stays when its person is removed.** So who is in is judged by `RolePersons`, and the next link makes them someone new.
 - **Only the last role removed**, a page stays open and signed in, to an empty Pi. Pi refuses only a *new* sign-in without a role. So the hub ends their visit.
 - **Pi's window makes links that anyone can use for a day,** unless someone changes that under **Options**. By an agent's tool or `Workspace.invite` it is once, in seven days.

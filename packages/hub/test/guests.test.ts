@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { freePort } from "../../../scripts/local/free-port.ts";
 import { type LocalProvider, startProvider } from "../../../scripts/local/provider.ts";
 import { hashOf } from "../src/core/random.ts";
+import { byEmailAt } from "../src/features/door/contract.ts";
 import { Browser } from "./support/browser.ts";
 import {
 	connectHost,
@@ -80,7 +81,7 @@ describe("a guest", () => {
 		expect(JSON.parse((await bob.ask(url("/api/me"))).body)).toEqual({
 			email: BOB,
 			owner: false,
-			pages: ["/sign-in", "/", "/app"],
+			pages: ["/sign-in", "/join", "/", "/app"],
 		});
 		expect(JSON.parse((await owner.ask(url("/api/me"))).body).pages).toContain("/connect");
 		expect(await pis(bob)).toEqual(["Mac"]);
@@ -100,7 +101,7 @@ describe("a guest", () => {
 				const asked = bob.ask(`${hub.at(label)}/who`);
 				const open = await host.opened("/who");
 				host.heard.length = 0;
-				expect(open.principal).toEqual({ kind: "guest", email: BOB });
+				expect(open.principal).toEqual({ kind: "guest", who: { by: "email", id: BOB } });
 				host.answer(open.connection_id);
 				host.end(open.connection_id);
 				expect((await asked).status).toBe(200);
@@ -145,7 +146,7 @@ describe("rule 2: a guest has nothing of the owner's", () => {
 
 	it("and names nobody: a Pi alone does, for itself", async () => {
 		const bob = await signedIn("bob");
-		const body = JSON.stringify({ guests: [ANN] });
+		const body = JSON.stringify({ guests: [{ by: "email", id: ANN }] });
 		const put = { method: "PUT", headers: { "content-type": "application/json" }, body };
 		for (const browser of [bob, owner])
 			expect((await browser.ask(url(`/v1/servers/${mac.id}/guests`), put)).status).toBe(401);
@@ -247,7 +248,7 @@ describe("rule 5: the hub alone says which guest asks", () => {
 			})
 			.catch(() => {});
 		const open = await mac.opened("/me");
-		expect(open.principal).toEqual({ kind: "guest", email: BOB });
+		expect(open.principal).toEqual({ kind: "guest", who: { by: "email", id: BOB } });
 		expect(JSON.stringify(open.request)).not.toMatch(/owner/);
 	});
 });
@@ -341,11 +342,12 @@ async function passes(browser: Browser, host: ScriptedHost, label: string, path:
 }
 
 describe("rule 10: one of Pi's invite links", () => {
-	const joining = { kind: "joining", email: ANN };
+	const joining = { kind: "joining", who: { by: "email", id: ANN } };
 
 	it("leads whoever has it through the sign-in to the Pi's invite page, to join as the email they proved", async () => {
 		const ann = new Browser(hub.port);
-		const form = await ann.load(hub.at("mac") + LINK);
+		const choice = await ann.load(hub.at("mac") + LINK);
+		const form = await ann.load(url(byEmailAt(new URL(choice.url).search)));
 		// The provider is asked right away, and hears nothing of the link.
 		expect(form.url).toContain(provider.discoveryUrl.split("/.well-known")[0] ?? "");
 		expect(form.url).not.toContain("s3cret");
@@ -413,14 +415,17 @@ describe("rule 10: one of Pi's invite links", () => {
 	it("rule 5: joins as whom the hub knows, whatever the browser claims", async () => {
 		const ann = await signedIn("ann");
 		await follow(ann, mac, "mac");
-		const claims = { "x-gangway-principal": '{"kind":"guest","email":"bob@example.com"}' };
+		const claims = { "x-gangway-principal": '{"kind":"guest","who":{"by":"email","id":"bob@example.com"}}' };
 		const open = await passes(ann, mac, "mac", "/_pi-roam/invite/", { headers: claims });
 		expect(open.principal).toEqual(joining);
 		expect(JSON.stringify(open.request)).not.toContain("bob");
 	});
 
 	it("asks someone the Pi knows as themself, and lets the owner straight in, with the link unused", async () => {
-		expect((await follow(await signedIn("bob"), mac, "mac")).open.principal).toEqual({ kind: "guest", email: BOB });
+		expect((await follow(await signedIn("bob"), mac, "mac")).open.principal).toEqual({
+			kind: "guest",
+			who: { by: "email", id: BOB },
+		});
 		mac.heard.length = 0;
 		const boss = await ownerBrowser(hub);
 		await visit(hub, boss, mac, "mac");
@@ -437,7 +442,10 @@ describe("rule 10: one of Pi's invite links", () => {
 		mac.answer(channel);
 		mac.end(channel);
 		expect((await using).status).toBe(200);
-		expect((await passes(ann, mac, "mac", "/w/pi")).principal).toEqual({ kind: "guest", email: ANN });
+		expect((await passes(ann, mac, "mac", "/w/pi")).principal).toEqual({
+			kind: "guest",
+			who: { by: "email", id: ANN },
+		});
 		expect(await pis(ann)).toEqual(["Mac"]);
 		await mac.report([BOB]);
 		expect((await ann.ask(`${hub.at("mac")}/w/pi`)).status).toBe(401);

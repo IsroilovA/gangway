@@ -1,9 +1,13 @@
 // Who may use a route. A route declares it, the front door asks here, and no handler checks it again.
 
-/** Someone signed in at the hub in this browser. */
-export type Person = {
-	readonly email: string;
-	readonly owner: boolean;
+import type { Who } from "@gangway/protocol";
+
+/** Whoever asks for something at an address below the domain. */
+export type Someone = { readonly who: Who; readonly owner: boolean };
+
+/** Someone signed in at the hub in this browser. The hub's own address knows nobody else. */
+export type Person = Someone & {
+	readonly who: Extract<Who, { by: "email" }>;
 	/** The sign-in they came with, by its id. What they open ends with it. */
 	readonly session: string;
 };

@@ -2,13 +2,16 @@
 
 import type { Page } from "playwright-core";
 
-const isBack = (url: URL) => url.hostname.endsWith(".gangway.localhost") && url.pathname !== "/sign-in";
+const isBack = (url: URL) =>
+	url.hostname.endsWith(".gangway.localhost") && !["/sign-in", "/join"].includes(url.pathname);
 
 /** Proves at the sign-in service to be `who`. */
 async function prove(page: Page, who: string): Promise<void> {
 	const name = page.locator("input[name=login]");
 	// The hub asks first only where someone was signed in before, or was refused.
-	const first = page.getByRole("button", { name: "Continue with email" });
+	const first = page
+		.getByRole("button", { name: "Continue with email" })
+		.or(page.getByRole("link", { name: "Continue with email" }));
 	// Within a second of the last time, the sign-in service still knows this browser and asks nothing.
 	await Promise.race([first.or(name).waitFor(), page.waitForURL(isBack)]);
 	if (await first.isVisible()) await first.click();

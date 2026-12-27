@@ -19,12 +19,13 @@ import { person, owner as piOwner, type TestThings, thingsStore } from "@earendi
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { freePort } from "../../../scripts/local/free-port.ts";
 import { type LocalProvider, startProvider } from "../../../scripts/local/provider.ts";
+import { aloneAt } from "../../hub/src/features/door/contract.ts";
 import { Browser } from "../../hub/test/support/browser.ts";
 import { ownerBrowser, post, providerEnv, signInAt, type TestHub, testHub } from "../../hub/test/support/hub.ts";
 import { eventually } from "../../hub/test/support/scripted-host.ts";
 import { INVITE_PATH } from "../../protocol/index.ts";
 import { GangwayPeople } from "../people/contract.ts";
-import { GUEST, Guests } from "../people/guests.ts";
+import { Guests, PROVIDERS } from "../people/guests.ts";
 import { connectPi, online, startPi, type TestPi } from "./support/pi.ts";
 
 const NAMES = ["bob", "ann", "cid", "dan", "eve", "fay"] as const;
@@ -58,12 +59,12 @@ afterAll(async () => {
 	provider?.stop();
 });
 
-/** The emails the hub lets in here. */
+/** Whom the hub lets in here. */
 function told(): string[] {
 	const database = new DatabaseSync(`${hub.settings.dataFolder}/hub.sqlite`, { readOnly: true });
-	const rows = database.prepare("SELECT email FROM guests ORDER BY email").all() as { email: string }[];
+	const rows = database.prepare("SELECT id FROM guests ORDER BY id").all() as { id: string }[];
 	database.close();
-	return rows.map(({ email }) => email);
+	return rows.map(({ id }) => id);
 }
 const hears = (names: readonly Name[]) =>
 	eventually(() => JSON.stringify(told()) === JSON.stringify(names.map(emailOf)));
@@ -118,7 +119,7 @@ const enters = async (browser: Browser): Promise<boolean> => {
 
 const personOf = (name: Name) =>
 	inPi(async (_things, ctx) =>
-		(await ctx.get(SignInFlow, {})).personOf({ provider: GUEST, subject: emailOf(name) }, ctx),
+		(await ctx.get(SignInFlow, {})).personOf({ provider: PROVIDERS.email, subject: emailOf(name) }, ctx),
 	);
 const give = (who: PersonId, role: "viewer" | undefined) =>
 	inPi(async (things, ctx) => {
@@ -149,7 +150,7 @@ describe("someone who opens a link", () => {
 		await phone.load(hub.at("mac"));
 		expect(await enters(phone)).toBe(true);
 		const guests = await inPi(async (_things, ctx) => (await ctx.get(Guests, {})).guests.value);
-		expect(guests).toEqual([{ person: await personOf("bob"), email: emailOf("bob") }]);
+		expect(guests).toEqual([{ person: await personOf("bob"), who: { by: "email", id: emailOf("bob") } }]);
 	});
 
 	it("waits until the hub knows, however long that takes it", async () => {
@@ -254,6 +255,113 @@ describe("a link for many", () => {
 	});
 });
 
+describe("someone without an email", () => {
+	/** A browser that chose to go on without one, at the invite page of the link with `token`. */
+	const alone = async (token: string): Promise<Browser> => {
+		const browser = new Browser(hub.port);
+		const { url } = await browser.load(`${hub.at("mac")}${INVITE_PATH}${token}`);
+		const invite = await browser.load(hub.settings.hub + aloneAt(new URL(url).search));
+		expect(invite.url).toBe(`${hub.at("mac")}${INVITE_PATH}#${token}`);
+		expect(invite.status).toBe(200);
+		return browser;
+	};
+	const ids = () => told().filter((id) => !id.includes("@"));
+	const nobody = () => eventually(() => ids().length === 0);
+	const guests = () => inPi(async (_things, ctx) => (await ctx.get(Guests, {})).guests.value);
+	const theirs = async () => (await guests()).find(({ who }) => who.by === "admission")?.person as PersonId;
+	const removeThem = async () => {
+		const person = await theirs();
+		await asOwner(async (own) => (await own.get(AllPeople, {})).removePerson({ person }, own));
+	};
+	const signOut = (browser: Browser, token = "") =>
+		browser.ask(`${hub.at("mac")}/_pi-roam/sign-out`, { ...post(), headers: { authorization: `Bearer ${token}` } });
+
+	it("gives their name, and is in with this browser before they hear so, also once it lost Pi's own sign-in", async () => {
+		const { token } = await makeLink();
+		const browser = await alone(token);
+		expect(await enters(browser)).toBe(false);
+		expect(await use(browser, token)).toEqual({ ask: { note: "" } });
+		expect(ids()).toEqual([]);
+		const { open } = await use(browser, token, "Gus");
+		expect(ids()).toHaveLength(1);
+		expect((await browser.ask(hub.at("mac") + open)).status).toBe(200);
+		expect(await enters(browser)).toBe(true);
+		expect(await guests()).toContainEqual({ person: await theirs(), who: { by: "admission", id: ids()[0] } });
+		// It was for one.
+		const late = await alone(token);
+		expect(await use(late, token, "Hal")).toMatchObject({ refused: "invalid" });
+		await late.load(hub.at("mac"));
+		expect(await enters(late)).toBe(false);
+	});
+
+	it("is as before after this Pi started anew, and without a role out for as long", async () => {
+		const [id] = ids();
+		await pi.restart();
+		await online(pi);
+		expect(ids()).toEqual([id]);
+		const person = await theirs();
+		await give(person, undefined);
+		await nobody();
+		await give(person, "viewer");
+		await eventually(() => ids()[0] === id);
+	});
+
+	it("is out when removed, and someone new by another link", async () => {
+		const before = await theirs();
+		await removeThem();
+		await nobody();
+		const { token } = await makeLink();
+		const browser = await alone(token);
+		await use(browser, token, "Gus");
+		expect(await theirs()).not.toBe(before);
+	});
+
+	it("is out for good when they sign out, or an owner ends it, at every sign-in of theirs", async () => {
+		await removeThem();
+		await nobody();
+		const { token } = await makeLink({ uses: 2 });
+		const browser = await alone(token);
+		const { token: kept } = await use(browser, token, "Gus");
+		expect((await signOut(browser, kept)).status).toBe(200);
+		await nobody();
+		expect(await enters(browser)).toBe(false);
+
+		const other = await alone(token);
+		await use(other, token, "Hal");
+		expect(await enters(other)).toBe(true);
+		const [id = ""] = ids();
+		await inPi(async (_things, ctx) =>
+			(await ctx.get(SignInFlow, {})).revokeIdentity({ provider: PROVIDERS.admission, subject: id }, ctx),
+		);
+		await nobody();
+		expect(await enters(other)).toBe(false);
+	});
+
+	it("is alone with a link for one, also when two race for it", async () => {
+		const { token } = await makeLink();
+		const both = [await alone(token), await alone(token)] as const;
+		const used = await Promise.all(both.map((browser, at) => use(browser, token, `Racer ${at}`)));
+		expect(used.filter(({ open }) => open !== undefined)).toHaveLength(1);
+		await eventually(() => ids().length === 1);
+		const inside = [await enters(both[0]), await enters(both[1])];
+		expect(inside).toEqual(used.map(({ open }) => open !== undefined));
+		await removeThem();
+		await nobody();
+	});
+
+	it("stays out with a link that was revoked, expired or made up", async () => {
+		const { token: revoked, invite } = await makeLink();
+		await asOwner(async (own) => (await share(own)).revokeInvite({ invite, removePeople: false }, own));
+		const browser = await alone(revoked);
+		for (const token of [revoked, `${revoked}x`, "nonsense", ""])
+			expect(await use(browser, token, "Ivy"), token).toMatchObject({ refused: "invalid" });
+		const { token: short } = await makeLink({ expires: 60_000 });
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
+		expect(await use(browser, short, "Ivy").finally(() => vi.useRealTimers())).toMatchObject({ refused: "expired" });
+		expect(ids()).toEqual([]);
+	});
+});
+
 describe("what the hub knows", () => {
 	it("follows who has a role, and never says that nobody has while this Pi starts anew", async () => {
 		const bob = (await personOf("bob")) as PersonId;
@@ -304,7 +412,7 @@ it("rule 11: the list of people is the owner's alone: no Admin, no session's age
 	const admin = await inPi(({ pi }) => person(server, { name: "Ada", in: [pi], role: "admin" }, context));
 	await expect(hold(admin)).rejects.toThrow();
 	await expect(hold({ kind: "worker", session: "00000000-0000-7000-8000-000000000001" as never })).rejects.toThrow();
-	expect((await hold(await piOwner(server, context))).map(({ email }) => email)).toEqual([
+	expect((await hold(await piOwner(server, context))).map(({ who }) => who.id)).toEqual([
 		emailOf("ann"),
 		emailOf("bob"),
 	]);

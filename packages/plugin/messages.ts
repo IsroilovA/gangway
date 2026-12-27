@@ -33,6 +33,9 @@ export const messages = gangwayPlugin.messages({
 		disconnectText: "This Pi closes wherever it is open through the hub, for guests too. Here it keeps working.",
 
 		people: "People",
+		noEmail: "No email",
+		onlyHere: "This browser only",
+		onlyHereNote: "If you sign out, you need a new link to come back.",
 		remove: "Remove",
 		removeOf: (name: string) => `Remove ${name}`,
 		removeTitle: (name: string) => `Remove ${name}?`,

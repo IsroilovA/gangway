@@ -1,7 +1,8 @@
 // What a feature adds to the hub. `hub.ts` lists them; the core knows no feature by name.
 
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
-import type { Access, Person } from "./access.ts";
+import type { Who } from "@gangway/protocol";
+import type { Access, Someone } from "./access.ts";
 import type { Answer } from "./answer.ts";
 import type { Limit } from "./attempts.ts";
 import type { Tables } from "./database.ts";
@@ -53,9 +54,9 @@ export type Site = {
 /** Something at an address of its own that only some may open. */
 export type Guarded = {
 	/** `path`: what they ask for there, with its query. */
-	readonly mayOpen: (person: Person, path: string) => boolean;
-	/** The page to go to for someone who just came in and wants the page `to`. */
-	readonly arriveAt: (to: string) => string;
+	readonly mayOpen: (someone: Someone, path: string) => boolean;
+	/** The page to go to for someone who just came in and wants the page `to`. `by`: how the hub knows them. */
+	readonly arriveAt: (to: string, by: Who["by"]) => string;
 };
 
 /** What is at `label`. Asked anew each time: what was there may be gone. */

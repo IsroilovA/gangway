@@ -19,6 +19,10 @@ export const isInvite = (path: string): boolean =>
 	URL.canParse(`http://pi${path}`) &&
 	new URL(`http://pi${path}`).pathname.startsWith(INVITE_PATH);
 
+/** Pi's invite page with the secret of the link `path` where its script alone reads it, and no server any more. */
+export const inviteAt = (path: string): string =>
+	`${INVITE_PATH}#${new URL(`http://pi${path}`).pathname.slice(INVITE_PATH.length)}`;
+
 /** The hub's, not Pi's: ends this browser's whole sign-in, at every Pi. Pi's own sign-out goes there. */
 export const LEAVE_PATH = "/__leave";
 

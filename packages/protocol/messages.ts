@@ -4,7 +4,7 @@
 import { type Checked, either, list, object, one, optional, pair, parsed, text, whole } from "./check.ts";
 import { ForwardId } from "./forwards.ts";
 import { Machines } from "./machines.ts";
-import { Email } from "./people.ts";
+import { Who } from "./people.ts";
 import type { PI_ENV_OWNER } from "./pi-env.ts";
 
 /** The WebSocket subprotocol of a Pi's link. */
@@ -53,7 +53,7 @@ export type Headers = Checked<typeof Headers>;
 export const Principal = either(
 	object({ kind: one("owner") }),
 	/** `joining`: the Pi doesn't let them in yet. They may use an invite link, and nothing else (`isInvite`). */
-	object({ kind: one("guest", "joining"), email: Email }),
+	object({ kind: one("guest", "joining"), who: Who }),
 );
 export type Principal = Checked<typeof Principal>;
 

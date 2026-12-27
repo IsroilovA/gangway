@@ -19,8 +19,8 @@ import { answerHeaders, requestHeaders } from "../src/features/relay/headers.ts"
 import { provesEmail, refusalOf } from "../src/features/sign-in/gate.ts";
 import { mayOpen } from "../src/features/visits/rules.ts";
 
-const owner: Person = { email: "owner@example.com", owner: true, session: "s" };
-const guest: Person = { email: "guest@example.com", owner: false, session: "g" };
+const owner: Person = { who: { by: "email", id: "owner@example.com" }, owner: true, session: "s" };
+const guest: Person = { who: { by: "email", id: "guest@example.com" }, owner: false, session: "g" };
 
 describe("rule 2: who may use a route", () => {
 	const nobody = { person: undefined, host: undefined };
@@ -152,7 +152,7 @@ describe("what passes between a browser and a dev server", () => {
 	it("is the program's own cookies, and never the one that lets its owner in", () => {
 		const asked = (cookie: string) => requestHeaders(["Cookie", cookie], "program");
 		expect(asked("a=1; __Host-visit=secret; b=2")).toEqual([["Cookie", "a=1; b=2"]]);
-		expect(asked("__Host-visit=secret; __host-state=x")).toEqual([]);
+		expect(asked("__Host-visit=secret; __host-state=x; __Host-admission=y")).toEqual([]);
 		expect(asked("__Host-csrf=1")).toEqual([["Cookie", "__Host-csrf=1"]]);
 	});
 
@@ -162,6 +162,7 @@ describe("what passes between a browser and a dev server", () => {
 		["a=1; Domain=example.com; Path=/", "a=1; Path=/"],
 		["a=1; domain = .example.com", "a=1"],
 		["__Host-visit=planted; Path=/; Secure", undefined],
+		["__Host-admission=planted; Path=/; Secure", undefined],
 		[" __host-VISIT=planted; Path=/; Secure", undefined],
 		// Without a name, browsers send it as if its value were one.
 		["=__Host-visit=planted", undefined],
@@ -225,8 +226,9 @@ describe("rule 10: who may open a host", () => {
 	const mac: Host = { id: "1", kind: "pi", name: "Mac", label: "mac" };
 	const vm: Host = { ...mac, kind: "machine" };
 	const asOwner = { kind: "owner" };
-	const asGuest = { kind: "guest", email: guest.email };
-	const asJoining = { kind: "joining", email: guest.email };
+	const asGuest = { kind: "guest", who: guest.who };
+	const asJoining = { kind: "joining", who: guest.who };
+	const browser = { who: { by: "admission", id: "a".repeat(43) }, owner: false } as const;
 	const no = undefined;
 	const link = `${INVITE_PATH}id.secret`;
 	it.each([
@@ -237,6 +239,9 @@ describe("rule 10: who may open a host", () => {
 		["a guest it names, as that guest also with a link", guest, mac, true, link, asGuest],
 		["no guest it doesn't name", guest, mac, false, "/", no],
 		["whom it doesn't name, with a link, to join and nothing more", guest, mac, false, link, asJoining],
+		["a browser it names, as that one", browser, mac, true, "/", { kind: "guest", who: browser.who }],
+		["no browser it doesn't name", browser, mac, false, "/", no],
+		["one it doesn't name, with a link, to join", browser, mac, false, link, { kind: "joining", who: browser.who }],
 		["nobody a machine, which has no page: not its owner", owner, vm, false, "/", no],
 		["nobody a machine by a link", guest, vm, false, link, no],
 	])("%s", (_who, person, host, isGuest, path, verdict) => {

@@ -1,6 +1,6 @@
 // The Pis someone may open, as the hub lists them on its own page and to the switcher in a Pi's title bar.
 
-import { type Checked, list, object, one, text } from "./check.ts";
+import { type Checked, list, object, one, optional, text } from "./check.ts";
 import { NAME_MAX } from "./pairing.ts";
 
 /**
@@ -20,8 +20,8 @@ export const OpenPi = object({
 export type OpenPi = Checked<typeof OpenPi>;
 
 export const OpenPis = object({
-	/** The hub's own address. */
-	hub: text({ min: 1, max: 300 }),
+	/** The hub's own address. Not for someone who is at this one Pi without an email: they have nothing there. */
+	hub: optional(text({ min: 1, max: 300 })),
 	/** Online first, each half by name. */
 	pis: list(OpenPi, { max: 1000 }),
 });

@@ -31,6 +31,7 @@ import {
 	hostPath,
 	type Machines,
 	NAME_MAX,
+	type Who,
 } from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
 import { ConnectionState, ConnectRequest, GangwayConnection, type LinkStatus } from "../contract.ts";
@@ -96,7 +97,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const pairing = self.writable<Pairing | "expired" | "notKept" | null>(null);
 		const link = self.writable<LinkStatus>("connecting");
 		const { guests } = self.get(Guests, {});
-		/** The emails in the last report the hub took. */
+		/** Whom the last report named that the hub took. */
 		const told = self.writable<readonly string[]>([]);
 		/** What the hub said its computers are, to this Pi as `host`. */
 		const computers = self.writable<{ readonly host: string; readonly all: Machines } | null>(null);
@@ -116,10 +117,10 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		self.contribute(Http, { relays: [mark.relay] });
 		self.contribute(
 			RelayedIdentities,
-			identities(async (email, ctx) => {
+			identities(async (id, ctx) => {
 				const patience = withAbortSignal(AbortSignal.timeout(REPORTED_MS), ctx);
 				// Late, they go on all the same, and the hub lets them in once it knows.
-				await until(told, (emails) => emails.includes(email), patience).catch(() => {});
+				await until(told, (ids) => ids.includes(id), patience).catch(() => {});
 			}),
 		);
 		self.contribute(SignInProviders, ownerProvider(messages.message("signedInThrough")));
@@ -129,8 +130,8 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		);
 
 		/** What the hub should know of the people here, while it can be told. */
-		const reported = self.derive([link, guests], ([status, all]): string[] | null =>
-			status === "online" ? all.map(({ email }) => email) : null,
+		const reported = self.derive([link, guests], ([status, all]): Who[] | null =>
+			status === "online" ? all.map(({ who }) => who) : null,
 		);
 
 		/** Keeps the secret in the vault, and with it the membership: the link follows from that. */
@@ -190,13 +191,13 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 						reportWarning(`gangway: not connected to the hub: ${why}`, BACKGROUND_CONTEXT);
 					const port = () => runtime.value.listening()?.port;
 					const forwarded = (id: string) => forwards.value.find(({ forward }) => forward === id)?.port;
-					const tell = async (emails: readonly string[]) => {
-						if (emails.length > GUESTS_MAX)
+					const tell = async (all: readonly Who[]) => {
+						if (all.length > GUESTS_MAX)
 							reportWarning(`gangway: the hub lets in ${GUESTS_MAX} people, and no more`, BACKGROUND_CONTEXT);
-						const body: GuestReport = { guests: emails.slice(0, GUESTS_MAX) };
+						const body: GuestReport = { guests: all.slice(0, GUESTS_MAX) };
 						const request = { method: "PUT", path: guestsPath(host), secret, body, answers: nothing } as const;
 						if ((await askHub(hub, request, signal)).kind !== "answer") throw new Error("the hub didn't take it");
-						told.set(body.guests);
+						told.set(body.guests.map(({ id }) => id));
 					};
 					const failed = () =>
 						reportWarning("gangway: the hub didn't take the list of people", BACKGROUND_CONTEXT);

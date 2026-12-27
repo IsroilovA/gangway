@@ -34,12 +34,13 @@ Notifications don't work in there. For those, open a Pi at its own address, such
 
 ## Let others in
 
-Open **Share** of a session, a project or all of Pi, press **Create link**, choose their role, and send them the link. They sign in at your hub with their email, type their
-name, and are in. They see only what you shared.
+Open **Share** of a session, a project or all of Pi, press **Create link**, choose their role, and send them the link. They open it, choose **Continue**, type
+their name, and are in. They see only what you shared.
 
-- **Anyone who gets the link can use it,** as often as they like, for a day. If it is for one person, set **Options → Uses** to **One use**.
+- **For one person, set Options → Uses to One use.** Whoever opens the link first is in. Without that, anyone who gets it can use it for a day, as often as they like.
+- **They are in with that one browser.** If they sign out there, they need a new link. With **Continue with email** they can use all their devices.
 - **Whoever may write to an agent can do what the agent can do,** on its computer and on every computer at your hub.
-- **To remove someone,** open **Settings → Gangway → People**. It lists everyone who came in, by name and email. A link that still works lets them in again, so revoke
+- **To remove someone,** open **Settings → Gangway → People**. It lists everyone who came in, by name, and email if they gave one. A link that still works lets them in again, so revoke
   it in **Share** too.
 
 If the Pi is signed in to Radius with remote access on, its links lead to Radius and not to your hub.

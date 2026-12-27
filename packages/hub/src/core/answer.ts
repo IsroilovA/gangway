@@ -24,14 +24,22 @@ export const refusal = (status: number, error: string): Answer => json({ error }
 
 export const done: Answer = { status: 204, headers: [], body: "" };
 
-export const redirect = (to: string, cookies: readonly string[] = []): Answer => ({
-	status: 303,
-	headers: [
-		["location", to],
-		["cache-control", "no-store"],
-		...cookies.map((cookie) => ["set-cookie", cookie] as const),
-	],
-	body: "",
+export const redirect = (to: string, cookies: readonly string[] = []): Answer =>
+	withCookies(
+		{
+			status: 303,
+			headers: [
+				["location", to],
+				["cache-control", "no-store"],
+			],
+			body: "",
+		},
+		cookies,
+	);
+
+export const withCookies = (answer: Answer, cookies: readonly string[]): Answer => ({
+	...answer,
+	headers: [...answer.headers, ...cookies.map((cookie) => ["set-cookie", cookie] as const)],
 });
 
 /** How a page's policy names the one inline script or style it has. */

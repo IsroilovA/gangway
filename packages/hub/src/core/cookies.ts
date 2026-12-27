@@ -14,13 +14,14 @@ export const cookie = (name: string, value: string, seconds: number): string =>
 
 export const noCookie = (name: string): string => cookie(name, "", 0);
 
-/** The two at an address below the domain. A dev server sets its own cookies there, and never sees or sets these. */
+/** Those at an address below the domain. A dev server sets its own cookies there, and never sees or sets these. */
 export const STATE = "state";
 export const VISIT = "visit";
+export const ADMISSION = "admission";
 
-/** Whether `pair`, as in a `Cookie` or `Set-Cookie`, is one of these two. */
+/** Whether `pair`, as in a `Cookie` or `Set-Cookie`, is one of these. */
 export const isHubs = (pair: string): boolean =>
-	[STATE, VISIT].some((name) => pair.trim().toLowerCase().startsWith(`__host-${name}`));
+	[STATE, VISIT, ADMISSION].some((name) => pair.trim().toLowerCase().startsWith(`__host-${name}`));
 
 /** The value of cookie `name` in a request's `Cookie` header. */
 export function cookieIn(header: string | undefined, name: string): string | undefined {
