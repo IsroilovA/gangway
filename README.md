@@ -13,7 +13,7 @@ You run it yourself.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/pis-dark.webp">
-  <img alt="Left: a Pi open in a browser, with the menu that leads to the other Pis. Right: the list of Pis on a phone." src="docs/images/pis-light.webp">
+  <img alt="Left: a Pi open in a browser. Right: another Pi in the app on a phone. On both, the menu that leads to the other Pis is open." src="docs/images/pis-light.webp">
 </picture>
 
 ## What you can do with it
