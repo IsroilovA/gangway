@@ -9,13 +9,13 @@ import type { IncomingMessage } from "node:http";
 import { FORWARD_FAMILY, forwardIn } from "@gangway/protocol";
 import { refusal } from "../../core/answer.ts";
 import type { Feature, Guarded } from "../../core/feature.ts";
-import { write } from "../../core/front-door.ts";
 import { addressOf } from "../../core/places.ts";
 import type { Settings } from "../../core/settings.ts";
+import { write } from "../../core/write.ts";
 import type { Door, Visitor } from "../door/door.ts";
 import type { Host, Hosts } from "../hosts/hosts.ts";
 import { failure } from "../relay/failure.ts";
-import { requestHeaders } from "../relay/headers.ts";
+import { requestHead } from "../relay/headers.ts";
 import type { Carried, Relay } from "../relay/relay.ts";
 
 type Parts = {
@@ -46,11 +46,7 @@ export function createForwards({ settings, hosts, relay, door }: Parts): Feature
 			principal: { kind: "owner" },
 			forward,
 			public_origin: origin,
-			request: {
-				method: request.method ?? "GET",
-				path: request.url ?? "/",
-				headers: requestHeaders(request.rawHeaders, "program"),
-			},
+			request: requestHead(request, "program"),
 		},
 		holder: { who: who.id, stands },
 	});

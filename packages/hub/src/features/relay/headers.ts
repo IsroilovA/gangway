@@ -1,7 +1,8 @@
 // Which headers cross the relay. A browser's words about who it is stay here, and so do the hub's cookies. Pi needs none:
 // the hub says who comes. A dev server is any program, and keeps those it set itself.
 
-import { type Headers, HOP_BY_HOP, headerPairs } from "@gangway/protocol";
+import type { IncomingMessage } from "node:http";
+import { type Headers, HOP_BY_HOP, headerPairs, type RequestHead } from "@gangway/protocol";
 import { isHubs } from "../../core/cookies.ts";
 
 const NOT_ASKED = new Set([
@@ -21,6 +22,13 @@ const NOT_ASKED_STARTS = ["cf-", "x-forwarded-", "x-gangway-"];
 
 /** What answers at a host: its Pi, or a program behind one of its ports. */
 export type Whose = "pi" | "program";
+
+/** A browser's request as its host gets it. */
+export const requestHead = ({ method = "GET", url = "/", rawHeaders }: IncomingMessage, whose: Whose): RequestHead => ({
+	method,
+	path: url,
+	headers: requestHeaders(rawHeaders, whose),
+});
 
 /** A browser's request headers as its host gets them. `raw`: Node's, names and values in turn. */
 export function requestHeaders(raw: readonly string[], whose: Whose): Headers {

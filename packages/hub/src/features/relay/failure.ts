@@ -16,8 +16,7 @@ type For = {
 };
 
 export function failure(why: Failure, { name, atHub }: For, request: IncomingMessage, hub: string): Answer {
-	if (loadsInto({ method: request.method ?? "", headers: request.headers }) === undefined)
-		return refusal(STATUS[why], why);
+	if (loadsInto(request) === undefined) return refusal(STATUS[why], why);
 	const more = { again: true, framer: hub, ...(atHub && { act: { text: "Your Pis", to: hub } }) };
 	return why === "offline"
 		? note(

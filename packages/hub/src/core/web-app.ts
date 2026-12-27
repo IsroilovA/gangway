@@ -7,8 +7,8 @@ import { judge, type Me } from "./access.ts";
 import { type Answer, json, page, refusal } from "./answer.ts";
 import type { Feature, WebPage } from "./feature.ts";
 import { fileAnswer, homeScreenIn } from "./files.ts";
-import { PAGE_POLICY } from "./front-door.ts";
 import { route } from "./route.ts";
+import { PAGE_POLICY } from "./write.ts";
 
 /** The build puts a hash in each name, so a browser may keep one for good. */
 const FOR_GOOD = "public, max-age=31536000, immutable";

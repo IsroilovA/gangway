@@ -1,6 +1,7 @@
 // How a Pi gets here: what to do in it, and a field for the code it then shows. Pi's own button brings the code along,
 // so the field is for a Pi on another computer.
 
+import { approvalPath } from "@gangway/protocol";
 import { type FormEvent, useState } from "react";
 import { PLUGIN } from "../contract.ts";
 
@@ -8,7 +9,7 @@ export function EnterCode({ given = "" }: { readonly given?: string }) {
 	const [code, setCode] = useState(given);
 	const submit = (event: FormEvent) => {
 		event.preventDefault();
-		location.assign(`/connect?${new URLSearchParams({ code })}`);
+		location.assign(approvalPath(code));
 	};
 	return (
 		<form onSubmit={submit}>

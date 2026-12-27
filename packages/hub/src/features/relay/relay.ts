@@ -97,8 +97,7 @@ export class Relay {
 	): Promise<void> {
 		// A host takes only what the protocol allows, and would end the whole link over one visitor's odd request.
 		if (!RequestHead(carried.opening.request)) return fail("malformed");
-		const { method = "", headers } = exchange.request;
-		const patience = loadsInto({ method, headers }) !== undefined ? PAGE_BACK_MS : BACK_MS;
+		const patience = loadsInto(exchange.request) !== undefined ? PAGE_BACK_MS : BACK_MS;
 		const link = this.#links.get(host) ?? (await this.#back(host, carried.holder, patience));
 		// They left meanwhile, which nobody would hear of any more.
 		if (exchange.response.destroyed) return;

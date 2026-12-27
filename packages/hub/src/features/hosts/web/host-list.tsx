@@ -1,5 +1,6 @@
 // A list of hosts, a Pi's or a computer's: open one that has an address, rename or remove one.
 
+import { NAME_MAX } from "@gangway/protocol";
 import { type ReactNode, useState } from "react";
 import { ask } from "../../../core/web/ask.ts";
 import { Dialog } from "../../../core/web/dialog.tsx";
@@ -121,7 +122,7 @@ function Rename({ host, onClose }: { readonly host: Listed; readonly onClose: ()
 			<input
 				aria-label="Name"
 				autoComplete="off"
-				maxLength={60}
+				maxLength={NAME_MAX}
 				onChange={(event) => setName(event.target.value)}
 				onFocus={(event) => event.target.select()}
 				value={name}

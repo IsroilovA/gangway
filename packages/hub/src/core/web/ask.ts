@@ -1,5 +1,7 @@
 // The pages' way to the hub. A sign-in that ended meanwhile leads to the sign-in page, and back.
 
+import { signInPage } from "../contract.ts";
+
 /** Why the hub said no, as its word for it; `unreachable`: it didn't say anything. */
 export class AskError extends Error {
 	readonly why: string;
@@ -21,11 +23,9 @@ export async function ask<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: st
 		(answer: { error?: string }) => answer.error,
 		() => undefined,
 	);
-	if (response.status === 401) location.assign(`/sign-in?${new URLSearchParams({ next: here() })}`);
+	if (response.status === 401) location.assign(signInPage(location.pathname + location.search));
 	throw new AskError(why ?? "failed");
 }
-
-const here = (): string => location.pathname + location.search;
 
 const WORDS: Readonly<Record<string, string>> = {
 	unreachable: "Can't reach the hub. Check your connection.",

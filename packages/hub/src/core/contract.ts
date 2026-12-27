@@ -1,5 +1,9 @@
-// What `changes.ts` and the hub's pages share: where they listen, and the words they hear.
+// What the core and the hub's pages share.
 
+/** Where someone who isn't signed in goes, and comes back from to `next`. */
+export const signInPage = (next: string): string => `/sign-in?${new URLSearchParams({ next })}`;
+
+/** Where an open page listens (`changes.ts`), and the words it hears. */
 export const CHANGES_PATH = "/api/changes";
 
 /** A list of theirs is another one now. */

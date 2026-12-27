@@ -73,12 +73,11 @@ export class Door {
 		const url = new URL(request.url ?? "/", origin);
 		if (url.pathname === TICKET_PATH) return this.#redeem(label, request, url.searchParams);
 		if (url.pathname === ADMIT_PATH) return this.#admit(label, request, url.searchParams);
-		const sent = { method: request.method ?? "", headers: request.headers };
-		if (!isFromOwnPage(sent, origin, framed)) return refusal(403, "wrong_page");
+		if (!isFromOwnPage(request, origin, framed)) return refusal(403, "wrong_page");
 		const visitor = this.visitor(label, request);
 		if (visitor !== undefined) return visitor;
 		// 401 makes an open page of Pi's drop its sign-in and load again, which leads here.
-		const into = loadsInto(sent);
+		const into = loadsInto(request);
 		return into === "tab" || (into === "frame" && framed) ? this.toHub(label, request) : refusal(401, "no_visit");
 	}
 

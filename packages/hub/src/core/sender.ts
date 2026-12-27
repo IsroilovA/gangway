@@ -5,7 +5,8 @@
 
 import type { IncomingHttpHeaders } from "node:http";
 
-type Sent = { readonly method: string; readonly headers: IncomingHttpHeaders };
+/** Of a request, as Node has it. */
+type Sent = { readonly method?: string | undefined; readonly headers: IncomingHttpHeaders };
 
 /**
  * Where a page that is asked for shows: in a tab, or in a frame. `undefined`: it is no page load. One that went through

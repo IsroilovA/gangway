@@ -18,16 +18,16 @@ import type { Someone } from "../../core/access.ts";
 import { type Answer, json, redirect, refusal, withCookies } from "../../core/answer.ts";
 import { Attempts } from "../../core/attempts.ts";
 import type { Feature, Guarded } from "../../core/feature.ts";
-import { write } from "../../core/front-door.ts";
 import { addressOf } from "../../core/places.ts";
 import type { Upgrade } from "../../core/route.ts";
 import { loadsInto } from "../../core/sender.ts";
 import type { Settings } from "../../core/settings.ts";
 import { visitorOf } from "../../core/visitor.ts";
+import { write } from "../../core/write.ts";
 import type { Door, Visitor } from "../door/door.ts";
 import type { Host, Hosts } from "../hosts/hosts.ts";
 import { failure } from "../relay/failure.ts";
-import { requestHeaders } from "../relay/headers.ts";
+import { requestHead } from "../relay/headers.ts";
 import type { Carried, Relay } from "../relay/relay.ts";
 import { mayOpen } from "./rules.ts";
 
@@ -83,11 +83,7 @@ export function createVisits({ settings, hosts, relay, isGuestAt, door, homeScre
 		opening: {
 			principal: as,
 			public_origin: origin,
-			request: {
-				method: request.method ?? "GET",
-				path: request.url ?? "/",
-				headers: requestHeaders(request.rawHeaders, "pi"),
-			},
+			request: requestHead(request, "pi"),
 		},
 		// All who only join count as one: strangers can't take a Pi's channels from its people.
 		holder: { who: as.kind === "joining" ? "" : who.id, stands },
@@ -112,7 +108,7 @@ export function createVisits({ settings, hosts, relay, isGuestAt, door, homeScre
 		if (guest.as.kind === "owner" && isInvite(pathname)) return redirect("/");
 		if (guest.as.kind === "joining") {
 			// A link itself: how to join is theirs to choose, each time. The page behind that choice has the bare address.
-			const loads = loadsInto({ method: request.method ?? "", headers: request.headers }) !== undefined;
+			const loads = loadsInto(request) !== undefined;
 			if (guest.who.by === "admission" && loads && pathname !== INVITE_PATH) return door.toHub(label, request);
 			if (!joins.take(visitorOf(request, settings), Date.now())) return refusal(429, "too_many_attempts");
 		}

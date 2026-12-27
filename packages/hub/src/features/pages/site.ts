@@ -9,10 +9,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream";
 import { type Answer, redirect, refusal } from "../../core/answer.ts";
 import type { Site } from "../../core/feature.ts";
-import { write, writeHead } from "../../core/front-door.ts";
 import { note } from "../../core/note.ts";
 import { isPageLoad } from "../../core/sender.ts";
 import type { Settings } from "../../core/settings.ts";
+import { write, writeHead } from "../../core/write.ts";
 import type { Door } from "../door/door.ts";
 import type { Bundles } from "./bundles.ts";
 import type { Page, PageFile, Pages } from "./pages.ts";
@@ -81,9 +81,8 @@ export class PageSite implements Site {
 
 	/** What to answer with, unless a file is on its way already. */
 	#answer(label: string, request: IncomingMessage, response: ServerResponse): Answer | undefined {
-		const sent = { method: request.method ?? "", headers: request.headers };
 		const nothing = () =>
-			isPageLoad(sent)
+			isPageLoad(request)
 				? note({ title: "No page here", text: "It was deleted, or the link is incomplete." }, 404)
 				: refusal(404, "not_found");
 		// A service worker would go on showing a page that is deleted.
@@ -96,7 +95,7 @@ export class PageSite implements Site {
 			if ("status" in entered) return entered;
 			stands = entered.stands;
 		}
-		if (sent.method !== "GET" && sent.method !== "HEAD") return refusal(405, "not_found");
+		if (request.method !== "GET" && request.method !== "HEAD") return refusal(405, "not_found");
 		const { pathname, search } = new URL(request.url ?? "/", this.#settings.hub);
 		const found = findFile(pathname, (path) => this.#pages.file(page.id, path));
 		if (found === undefined) return nothing();

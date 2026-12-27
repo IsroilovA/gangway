@@ -1,5 +1,5 @@
-// The one place every request comes in. It finds what an address belongs to, checks who asks and from which page, and
-// writes the answer. Features only declare what they answer.
+// The one place every request comes in. It finds what an address belongs to, and checks who asks and from which page.
+// Features only declare what they answer.
 
 import {
 	createServer,
@@ -8,12 +8,13 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
-import { type Duplex, pipeline, Readable } from "node:stream";
+import type { Duplex } from "node:stream";
 import { parsed } from "@gangway/protocol";
 import { type Access, type Caller, judge, type Person } from "./access.ts";
 import { type Answer, outOfFrame, redirect, refusal, withCookies } from "./answer.ts";
 import { Attempts } from "./attempts.ts";
 import { readBody } from "./body.ts";
+import { signInPage } from "./contract.ts";
 import type { Feature } from "./feature.ts";
 import type { Log } from "./log.ts";
 import { addressOf, type Place, placeOf } from "./places.ts";
@@ -22,6 +23,7 @@ import { isFromOwnPage, isOwnSocket, isPageLoad, loadsInto } from "./sender.ts";
 import type { Settings } from "./settings.ts";
 import { refuseUpgrade } from "./upgrade.ts";
 import { visitorOf } from "./visitor.ts";
+import { write } from "./write.ts";
 
 /** How the front door learns who asks. */
 export type Identify = {
@@ -39,9 +41,6 @@ type Parts = {
 	readonly identify: Identify;
 	readonly log: Log;
 };
-
-/** Where someone who isn't signed in goes, and comes back from to `next`. */
-export const signInPage = (next: string): string => `/sign-in?${new URLSearchParams({ next })}`;
 
 const NO_ONE = { person: undefined, cookies: [] } as const;
 
@@ -76,12 +75,11 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 			return params === undefined ? [] : [{ route, params }];
 		});
 		const found = here.find(({ route }) => route.method === request.method);
-		const framed = loadsInto({ method: request.method ?? "", headers: request.headers }) === "frame";
+		const framed = loadsInto(request) === "frame";
 		if (framed && found?.route.framed !== true) return outOfFrame;
 		if (found === undefined) {
 			// Someone who mistyped an address, or followed an old one, gets to the start.
-			if (here.length === 0 && isPageLoad({ method: request.method ?? "", headers: request.headers }))
-				return redirect("/");
+			if (here.length === 0 && isPageLoad(request)) return redirect("/");
 			return refusal(here.length > 0 ? 405 : 404, "not_found");
 		}
 		const { route, params } = found;
@@ -90,7 +88,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 		const verdict = judge(route.access, caller, params.host);
 		if (verdict !== "allow") {
 			if (framed) return outOfFrame;
-			const loads = isPageLoad({ method: route.method, headers: request.headers });
+			const loads = isPageLoad(request);
 			// A page of the owner's leads a guest to their own.
 			if (verdict === "forbidden") return loads ? redirect("/") : refusal(403, "forbidden");
 			if (!loads) return refusal(401, "signed_out");
@@ -187,54 +185,8 @@ const isUrl = (url: string | undefined): boolean => url?.startsWith("/") === tru
  * without a page may use public routes, as a Pi does to be connected.
  */
 function maySend(route: Route, request: IncomingMessage, hub: string): boolean {
-	const sent = { method: route.method, headers: request.headers };
 	if (route.access === "host" || route.access === "pi") return true;
 	if (route.access === "public" && request.headers.origin === undefined)
-		return isFromOwnPage({ ...sent, method: "GET" }, hub);
-	return isFromOwnPage(sent, hub, route.framed);
-}
-
-/** The hub's pages run only its own code, in no frame. */
-export const PAGE_POLICY =
-	"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; " +
-	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
-
-/** What an answer of the hub's own says, unless it says otherwise. */
-const SAFE_HEADERS: readonly (readonly [string, string])[] = [
-	["content-security-policy", PAGE_POLICY],
-	["cross-origin-opener-policy", "same-origin"],
-	["cross-origin-resource-policy", "same-origin"],
-	["referrer-policy", "same-origin"],
-	["x-content-type-options", "nosniff"],
-];
-
-export function write(response: ServerResponse, answer: Answer, settings: Pick<Settings, "hub">): void {
-	if (answer.body instanceof Readable) {
-		writeHead(response, answer, settings);
-		// It ends with the response, also with one that is over already.
-		return void pipeline(answer.body, response, () => {});
-	}
-	if (response.destroyed) return;
-	// Bytes are sent as they are, never a copy: it would stay for as long as a browser takes to read it.
-	const body = typeof answer.body === "string" ? Buffer.from(answer.body) : answer.body;
-	writeHead(response, { ...answer, length: body.byteLength }, settings);
-	response.end(response.req.method === "HEAD" ? undefined : body);
-}
-
-/** The start of an answer whose body its writer sends: `length` bytes, if that is known. */
-export function writeHead(
-	response: ServerResponse,
-	{ status, headers: given, length }: Pick<Answer, "status" | "headers"> & { readonly length?: number },
-	{ hub }: Pick<Settings, "hub">,
-): void {
-	const own = new Set(given.map(([name]) => name));
-	const headers = [
-		...SAFE_HEADERS.filter(([name]) => !own.has(name)),
-		...given,
-		...(length === undefined ? [] : [["content-length", String(length)] as const]),
-	];
-	if (hub.startsWith("https:")) headers.push(["strict-transport-security", "max-age=31536000"]);
-	// A body that wasn't read to its end would be taken for the next request.
-	if (!response.req.complete) headers.push(["connection", "close"]);
-	response.writeHead(status, headers.flat());
+		return isFromOwnPage({ method: "GET", headers: request.headers }, hub);
+	return isFromOwnPage(request, hub, route.framed);
 }

@@ -1,4 +1,4 @@
-// What a route answers: data. The front door alone writes it.
+// What a route answers: data. `write.ts` writes it.
 
 import { createHash } from "node:crypto";
 import type { Readable } from "node:stream";

@@ -1,5 +1,7 @@
 // The page that asks someone how to join, and where its two answers lead.
 
+import { signInPage } from "../../core/contract.ts";
+
 /** With the query the address sent them to the hub with: it says where they come from, and what they want there. */
 export const JOIN_PAGE = "/join";
 
@@ -9,4 +11,4 @@ export const OPEN_PATH = "/open";
 export const ALONE = "alone";
 
 export const aloneAt = (query: string): string => `${OPEN_PATH}${query}&${ALONE}`;
-export const byEmailAt = (query: string): string => `/sign-in?${new URLSearchParams({ next: `${OPEN_PATH}${query}` })}`;
+export const byEmailAt = (query: string): string => signInPage(`${OPEN_PATH}${query}`);
