@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 jobs:
-  # main is protected by this name (see the README).
+  # main is protected by this name (docs/contributing.md).
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -372,7 +372,7 @@ pi-env: **Pi Roam** where the app is installed, by pi-env's documentation, else 
 
 A mistake here can give someone a shell on your computers. These are requirements, each with a test. Search the tests for `rule 4` and so on.
 
-1. **Whoever controls the hub controls every Pi and machine.** It is not end-to-end encrypted. The README says so.
+1. **Whoever controls the hub controls every Pi and machine.** It is not end-to-end encrypted, and with the tunnel Cloudflare can read along. The README says so.
 2. Only the owner's verified email connects or removes hosts. A host may remove itself. A machine's secret does nothing else, and asks for nothing of a Pi's (access `pi`).
 3. Each Pi, dev server and the hub have their own origin. Cookies are `__Host-`, never for the parent domain. Only the hub's origin shows a Pi in a frame. Nobody shows
    the hub, a dev server or a published page in one.
@@ -470,13 +470,12 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 
 **Not proven**
 
-- Real Cloudflare and Google, the tunnel (Caddy stood in for it, at the same socket. cloudflared started, with a token of no tunnel), what Cloudflare's settings do to pages
-  (it can rewrite email addresses in them), Safari, phones, the Mac app, a laptop that really sleeps.
+- Google's sign-in, what Cloudflare's settings do to pages (it can rewrite email addresses in them), Safari, Windows, a laptop that really sleeps.
 - The app on a real phone: its icons, the notch and the home bar, the keyboard on an iPhone, swiping back, signing in at a provider and coming back into the app, links to
   other sites.
-- The workflows on GitHub. All tests pass in a Debian container too, and the hub ran on Docker in one: signing in, a Pi, updating, a broken update,
-  going back, backup, restoring, a restart of the server. A real server never did, nor the image on an Intel one for longer than a start.
-- The service that `pi-env install` sets up. A computer beside one at Radius. An Intel processor.
+- On a real server: a broken update, going back, restoring a backup, a restart. The hub runs on one, an Intel processor behind Cloudflare Access and its tunnel, with a Pi on
+  Linux and one in the Mac app, and was updated there. The rest was tried on Docker in a Debian container.
+- The service that `pi-env install` sets up. A computer beside one at Radius, or with an Intel processor.
 - Controlling a screen. The remote desktop did show a Mac's screen through the hub.
 - Pi's invite links beside Radius with remote access on: with a plugin in Radius's place only. A link in a mail or chat app, whose browser may not be the one that keeps the sign-in.
 - A real Pi's download that runs while its guest is removed. Publishing from another machine than the Pi's own. A reader of a page who stalls for a minute.
