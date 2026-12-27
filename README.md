@@ -1,4 +1,4 @@
-<img alt="" src="packages/hub/src/core/web/icon.svg" width="64">
+<img alt="" src="packages/hub/src/core/web/logo.svg" width="72">
 
 # Gangway
 

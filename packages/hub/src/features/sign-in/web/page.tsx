@@ -52,9 +52,9 @@ export function Page() {
 			<img
 				alt=""
 				className="logo"
-				height="64"
-				src={new URL("../../../core/web/icon.svg", import.meta.url).href}
-				width="64"
+				height="72"
+				src={new URL("../../../core/web/logo.svg", import.meta.url).href}
+				width="72"
 			/>
 			<h1>Sign in</h1>
 			{said === undefined ? null : (
