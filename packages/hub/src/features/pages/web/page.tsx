@@ -1,5 +1,6 @@
 // The published pages: open one, see and say who may read it, delete it.
 
+import { RandomLabel } from "@gangway/protocol";
 import { useState } from "react";
 import { ask, wordsFor } from "../../../core/web/ask.ts";
 import { Dialog } from "../../../core/web/dialog.tsx";
@@ -105,4 +106,6 @@ export function Page() {
 
 const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
 
-const about = ({ pi, published_at: at }: Published): string => [pi ?? "Removed Pi", WHEN.format(at)].join(" · ");
+/** A name was chosen to be recognized by. A random address says nothing. */
+const about = ({ page, address, pi, published_at: at }: Published): string =>
+	[RandomLabel(page) ? [] : new URL(address).host, pi ?? "Removed Pi", WHEN.format(at)].flat().join(" · ");
