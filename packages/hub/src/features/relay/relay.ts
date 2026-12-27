@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { CLOSE, REPLACED, RequestHead } from "@gangway/protocol";
+import { CLOSE, type MachinesTold, REPLACED, RequestHead } from "@gangway/protocol";
 import type { WebSocket } from "ws";
 import type { Log } from "../../core/log.ts";
 import type { Upgrade } from "../../core/route.ts";
@@ -27,8 +27,15 @@ const PAGE_BACK_MS = 2_000;
 /** How many may wait for one host: each holds the start of its body in this hub. */
 const WAITING_MAX = 512;
 
+type Parts = {
+	readonly log: Log;
+	/** A host has a new link, or none any more. */
+	readonly onTurned: (host: string) => void;
+};
+
 export class Relay {
 	readonly #log: Log;
+	readonly #onTurned: Parts["onTurned"];
 	readonly #links = new Map<string, Link>();
 	/** When each host left. One that isn't here was last seen before the hub started. */
 	readonly #left = new Map<string, number>();
@@ -36,8 +43,9 @@ export class Relay {
 	/** Tells that a host came, by its id. */
 	readonly #came = new EventEmitter().setMaxListeners(0);
 
-	constructor(log: Log) {
+	constructor({ log, onTurned }: Parts) {
 		this.#log = log;
+		this.#onTurned = onTurned;
 	}
 
 	isOnline(host: string): boolean {
@@ -52,18 +60,28 @@ export class Relay {
 				if (this.#links.get(host) !== link) return;
 				this.#links.delete(host);
 				this.#left.set(host, Date.now());
+				this.#onTurned(host);
 			},
 		});
 		const before = this.#links.get(host);
 		this.#links.set(host, link);
 		before?.close(CLOSE.replaced, REPLACED);
 		this.#came.emit(host);
+		this.#onTurned(host);
+	}
+
+	/** Says something to a Pi that is for no channel. One that isn't here hears it when it comes (`onTurned`). */
+	tell(host: string, message: MachinesTold): void {
+		this.#links.get(host)?.tell(message);
 	}
 
 	/** Ends the link of `host`, if there is one, with all that is open on it. */
 	disconnect(host: string, code: number, reason: string): void {
-		this.#links.get(host)?.close(code, reason);
+		const link = this.#links.get(host);
+		if (link === undefined) return;
 		this.#links.delete(host);
+		link.close(code, reason);
+		this.#onTurned(host);
 	}
 
 	/** Who waits for the host's own socket of a WebSocket channel. */

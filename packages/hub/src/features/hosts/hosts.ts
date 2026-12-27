@@ -37,11 +37,16 @@ const COLUMNS = "id, kind, name, label";
 export class Hosts {
 	readonly #database: Database;
 	readonly #reserved: ReadonlySet<string>;
+	readonly #onChanged: () => void;
 
-	/** `reserved`: labels that are taken by something else, such as the hub's own. */
-	constructor(database: Database, reserved: readonly string[]) {
+	/**
+	 * `reserved`: labels that are taken by something else, such as the hub's own. `onChanged`: one was added, renamed or
+	 * removed.
+	 */
+	constructor(database: Database, reserved: readonly string[], onChanged: () => void) {
 		this.#database = database;
 		this.#reserved = new Set(reserved);
+		this.#onChanged = onChanged;
 	}
 
 	/** By name. */
@@ -76,6 +81,7 @@ export class Hosts {
 			"INSERT INTO hosts (id, kind, name, label, secret_hash, added_at) VALUES (?, ?, ?, ?, ?, ?)",
 			...[id, kind, name, host.label, secretHash, now],
 		);
+		this.#onChanged();
 		return host;
 	}
 
@@ -86,11 +92,17 @@ export class Hosts {
 
 	/** Its address stays: people have it in their bookmarks, and Pi in its settings. Whether it was there. */
 	rename(id: string, name: string): boolean {
-		return this.#database.run("UPDATE hosts SET name = ? WHERE id = ?", name, id) > 0;
+		return this.#change("UPDATE hosts SET name = ? WHERE id = ?", name, id);
 	}
 
 	/** Whether it was there. */
 	remove(id: string): boolean {
-		return this.#database.run("DELETE FROM hosts WHERE id = ?", id) > 0;
+		return this.#change("DELETE FROM hosts WHERE id = ?", id);
+	}
+
+	#change(sql: string, ...values: readonly string[]): boolean {
+		const changed = this.#database.run(sql, ...values) > 0;
+		if (changed) this.#onChanged();
+		return changed;
 	}
 }

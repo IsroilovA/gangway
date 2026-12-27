@@ -14,6 +14,7 @@ export function createHome(openTo: (person: Person) => readonly OpenPi[]): Featu
 				method: "GET",
 				path: "/api/pis",
 				access: "signed-in",
+				watched: true,
 				handle: ({ person }) => json(openTo(person)),
 			}),
 		],

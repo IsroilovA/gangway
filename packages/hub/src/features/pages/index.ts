@@ -34,6 +34,8 @@ type Parts = {
 	readonly database: Database;
 	readonly hosts: Hosts;
 	readonly door: Door;
+	/** What is published, or for whom, is something else now. */
+	readonly onChanged: () => void;
 };
 
 /** All pages together: 2 GB. */
@@ -42,12 +44,18 @@ const BYTES_MAX = 2 * 1024 ** 3;
 const PUBLISHES = { times: 60, perMs: 60_000 };
 const Access = object({ public: one(true, false) });
 
-export function createPages({ settings, database, hosts, door }: Parts): Feature {
+export function createPages({ settings, database, hosts, door, onChanged }: Parts): Feature {
 	const pages = new Pages(database);
 	const bundles = new Bundles(join(settings.dataFolder, "pages"));
 	const site = new PageSite({ settings, pages, bundles, door });
 	/** What is being sent now, in bytes for each upload: it has its room already. */
 	const arriving = new Set<{ readonly bytes: number }>();
+
+	const changed = () => {
+		// What someone is reading may be gone, or private from now on.
+		site.recheck();
+		onChanged();
+	};
 
 	const addressFor = (page: string): string => addressOf(settings, labelOf(page));
 	const told = ({ id, title, bytes, publishedAt, ...page }: Page): PageInfo => ({
@@ -100,8 +108,7 @@ export function createPages({ settings, database, hosts, door }: Parts): Feature
 						: pages.replace(id, host, upload, Date.now());
 			const old = page === undefined ? bundle : before;
 			if (old !== undefined) bundles.remove(old);
-			// It may be private from now on.
-			site.recheck();
+			changed();
 			return page === undefined ? refusal(404, "not_found") : json(told(page), id === undefined ? 201 : 200);
 		} finally {
 			if (mine !== undefined) arriving.delete(mine);
@@ -111,7 +118,7 @@ export function createPages({ settings, database, hosts, door }: Parts): Feature
 	const remove = ({ id, bundle }: Page): Answer => {
 		pages.remove(id);
 		bundles.remove(bundle);
-		site.recheck();
+		changed();
 		return done;
 	};
 
@@ -169,6 +176,7 @@ export function createPages({ settings, database, hosts, door }: Parts): Feature
 				method: "GET",
 				path: "/api/pages",
 				access: "owner",
+				watched: true,
 				handle: () =>
 					json(
 						pages.all().map(
@@ -186,7 +194,7 @@ export function createPages({ settings, database, hosts, door }: Parts): Feature
 				body: Access,
 				handle: ({ params, body }) => {
 					if (!pages.setPublic(params.page, body.public)) return refusal(404, "not_found");
-					site.recheck();
+					changed();
 					return done;
 				},
 			}),

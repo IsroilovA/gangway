@@ -4,6 +4,8 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { connect as connectTo } from "node:net";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -152,14 +154,26 @@ describe("the list", () => {
 	it("follows a new name at the hub", async () => {
 		const [{ id = "" } = {}] = await atHub();
 		await owner.ask(url(`/api/hosts/${id}`), { ...post({ name: "Workshop" }), method: "PUT" });
-		await expect.poll(nameInPi, { timeout: 15_000 }).toBe("Workshop");
+		await expect.poll(nameInPi).toBe("Workshop");
 	});
 
-	it("changes nothing while the hub is away, and the machine works again after", async () => {
+	it("puts back what is changed in Pi", async () => {
+		await root(async (ctx) => (await ctx.get(Things, {})).rename({ thing: machine, name: "Mine" }, ctx));
+		await expect.poll(nameInPi).toBe("Workshop");
+		await root(async (ctx) => (await ctx.get(Things, {})).remove({ thing: machine }, ctx));
+		await expect.poll(nameInPi).toBe("Workshop");
+		expect(Object.keys(await ids())).toEqual([machine]);
+	});
+
+	it("changes nothing while the hub is away, and has what it missed once that is back", async () => {
 		await hub.restart(async () => {
 			await new Promise((resolve) => setTimeout(resolve, 1_500));
 			expect(await nameInPi()).toBe("Workshop");
+			const database = new DatabaseSync(join(hub.settings.dataFolder, "hub.sqlite"));
+			database.exec("UPDATE hosts SET name = 'Barn' WHERE kind = 'machine'");
+			database.close();
 		});
+		await expect.poll(nameInPi, { timeout: 15_000 }).toBe("Barn");
 		await expect.poll(async () => (await atHub())[0]?.online, { timeout: 15_000 }).toBe(true);
 		await expect.poll(() => run("echo back"), { timeout: 20_000 }).toContain("back");
 	}, 40_000);

@@ -1,11 +1,13 @@
 // What a route answers: data. The front door alone writes it.
 
 import { createHash } from "node:crypto";
+import type { Readable } from "node:stream";
 
 export type Answer = {
 	readonly status: number;
 	readonly headers: readonly (readonly [string, string])[];
-	readonly body: string | Uint8Array;
+	/** One that streams goes on until either side ends it. */
+	readonly body: string | Uint8Array | Readable;
 };
 
 export const json = (value: unknown, status = 200): Answer => ({

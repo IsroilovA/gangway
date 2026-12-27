@@ -3,7 +3,7 @@
 //
 // Whoever can open a channel to one can do everything on it. That is this hub, and any Pi of the owner's.
 
-import { CLOSE, HostId, MACHINES_MAX, type MachineList, machinePath, machinesPath, NAME_MAX } from "@gangway/protocol";
+import { CLOSE, HostId, MACHINES_MAX, machinePath, NAME_MAX } from "@gangway/protocol";
 import { type Answer, json, refusal } from "../../core/answer.ts";
 import type { Feature } from "../../core/feature.ts";
 import { plainAddress } from "../../core/places.ts";
@@ -31,7 +31,7 @@ type Parts = {
 
 const TRIES = { times: 30, perMs: 60_000 };
 
-export function createMachines({ settings, hosts, remove, addressFor, relay, programs }: Parts): Feature {
+export function createMachines({ settings, hosts, remove, addressFor, relay, programs }: Parts) {
 	const codes = new Codes();
 	const piEnv = programsIn(programs);
 	const gateway = plainAddress(settings);
@@ -45,6 +45,13 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 	};
 	const listed = (): Computer[] =>
 		hosts.ofKind("machine").map(({ id, name }) => ({ id, name, online: relay.isOnline(id) }));
+
+	/** Tells every Pi that is here which computers there are, or only the one that came: `host`, if it is one. */
+	const tell = (host?: string): void => {
+		const machines = hosts.ofKind("machine").map(({ id, name }) => ({ id, name }));
+		for (const { id } of hosts.ofKind("pi"))
+			if (host === undefined || host === id) relay.tell(id, { version: 2, type: "machines", machines });
+	};
 
 	/**
 	 * Adds the computer that has the code. One that is here already stays the same one, by the id it was given: the owner
@@ -68,13 +75,14 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 		return tokens({ id, secret, address: addressFor(label) });
 	};
 
-	return {
+	const feature: Feature = {
 		pages: [{ path: "/computers", access: "owner" }],
 		routes: [
 			route({
 				method: "GET",
 				path: "/api/computers",
 				access: "owner",
+				watched: true,
 				handle: () => json(listed().sort((one, other) => Number(other.online) - Number(one.online))),
 			}),
 			route({
@@ -144,12 +152,6 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 					return json({});
 				},
 			}),
-			route({
-				method: "GET",
-				path: machinesPath(":host"),
-				access: "pi",
-				handle: () => json({ machines: listed() } satisfies MachineList),
-			}),
 		],
 		sockets: [
 			// A Pi's session with a machine's pi-env. It lasts as long as both are here.
@@ -165,4 +167,5 @@ export function createMachines({ settings, hosts, remove, addressFor, relay, pro
 			}),
 		],
 	};
+	return { feature, tell };
 }

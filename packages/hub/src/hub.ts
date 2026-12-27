@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CLOSE } from "@gangway/protocol";
+import { createChanges } from "./core/changes.ts";
 import { openDatabase } from "./core/database.ts";
 import type { Feature } from "./core/feature.ts";
 import { homeScreenIn } from "./core/files.ts";
@@ -38,12 +39,24 @@ const TIDY_MS = 10_000;
 /** Starts a hub: it listens when this resolves. */
 export async function startHub(settings: Settings, log: Log, webFolder = PAGES): Promise<Hub> {
 	const database = openDatabase(settings.dataFolder);
-	const { feature: relayFeature, relay } = createRelay(log);
+	const { feature: relayFeature, relay } = createRelay({
+		log,
+		onTurned: (host) => {
+			machines.tell(host);
+			changes.look();
+		},
+	});
 	/** Closes what is open to someone who may no longer have it. */
 	const recheck = () => {
-		for (const { recheck } of parts) recheck?.();
+		for (const { recheck } of features) recheck?.();
 	};
-	const { feature: guestsFeature, guests } = createGuests({ database, onReported: recheck });
+	const { feature: guestsFeature, guests } = createGuests({
+		database,
+		onReported: () => {
+			recheck();
+			changes.look();
+		},
+	});
 	const signIn = createSignIn({
 		settings,
 		database,
@@ -60,6 +73,10 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		settings,
 		database,
 		onRemoved: (host) => relay.disconnect(host, CLOSE.refused, "Removed at the hub"),
+		onChanged: () => {
+			machines.tell();
+			changes.look();
+		},
 	});
 	const door = new Door({ settings, signIn, guarded: () => parts.flatMap(({ guarded }) => guarded ?? []) });
 	const visits = createVisits({
@@ -73,6 +90,15 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		homeScreen: homeScreenIn(join(webFolder, PI_HOME_SCREEN_FOLDER)),
 	});
 
+	const machines = createMachines({
+		settings,
+		hosts,
+		remove,
+		addressFor,
+		relay,
+		programs: join(webFolder, PI_ENV_FOLDER),
+	});
+
 	const parts: readonly Feature[] = [
 		signIn.feature,
 		hostsFeature,
@@ -81,13 +107,15 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		door.feature,
 		visits.feature,
 		createForwards({ settings, hosts, relay, door }),
-		createMachines({ settings, hosts, remove, addressFor, relay, programs: join(webFolder, PI_ENV_FOLDER) }),
-		createPages({ settings, database, hosts, door }),
+		machines.feature,
+		createPages({ settings, database, hosts, door, onChanged: () => changes.look() }),
 		createHome(visits.openTo),
 		createApp(settings),
 	];
 
-	const features = [...parts, webApp(webFolder, parts)];
+	const changes = createChanges({ features: parts, standing: signIn.standing, log });
+
+	const features = [...parts, webApp(webFolder, parts), changes.feature];
 
 	database.setUp(features.flatMap(({ tables }) => tables ?? []));
 	for (const { start } of features) await start?.();

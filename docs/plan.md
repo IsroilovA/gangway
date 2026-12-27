@@ -65,6 +65,8 @@ addresses for dev servers.
     switcher, pages, machines. People and forwards can't there: the connection asks for their lists.
   - What needs a visit at its address a feature declares beside its `site` (`guarded`), and the door asks them all. What a feature has open for people it closes in
     `recheck`, which the hub calls when a sign-in ended, and every few seconds for one that ran out.
+  - **Whoever needs to know a change is told, and asks nothing on a timer.** Whoever owns the data says that it changed (`onChanged`, `onTurned`), and `hub.ts` passes it on: to
+    the Pis on their links (section 8), to the hub's pages over a stream. A page's list is a route that says `watched`.
 - **Feature by feature, from screen to storage.** Each step ends with something you can use.
 - **Access is declared on the route** (`public`, `signed-in`, `owner`, `host`, `pi`) and checked in one place. A route without one doesn't compile. An address below the
   domain has one rule instead: public, or a visit that stands. There the front door checks which page a WebSocket comes from.
@@ -89,7 +91,7 @@ packages/
   hub/src/
     main.ts           starts it. owner-link.ts prints the owner's link, healthy.ts says whether it works
     hub.ts            the list of features, and what each gets from the others
-    core/             settings, database, routes and their access, the front door. web/: the web app around the pages
+    core/             settings, database, routes and their access, the front door, what open pages are told. web/: the web app around the pages
     features/         each: index.ts (what it adds), contract.ts (shared with its page), web/page.tsx (its page)
       sign-in/        Better Auth, who may sign in
       hosts/          what is connected, pairing, credentials
@@ -103,6 +105,7 @@ packages/
       machines/       computers without a Pi: the command that adds one, what pi-env asks for, a Pi's way there
       forwards/       dev servers
   plugin/
+    keep-up.ts        does what a changing value asks for, and again until it worked
     connection/       pairing, the link, passing requests to this Pi, its settings
     people/           who came by a link, the report to the hub
     switcher/         your other Pis, in the title bar
@@ -142,7 +145,7 @@ Tests: Vitest. Add another dependency only with a reason written down.
 | Which hub a Pi is connected to, and its secret | That Pi's plugin, the secret in Pi's vault | The hub has the hash |
 | **Who may enter a Pi: links, people, which email is whom** | **Pi itself** | The plugin reports the emails of those with a role. The hub keeps the last report |
 | **What a person may do in a Pi** | **Pi itself (roles)** | The hub never knows |
-| Which of Pi's machines is which computer | That Pi's plugin, `machines` | It follows the hub's list |
+| Which of Pi's machines is which computer | That Pi's plugin, `machines` | It follows the hub's list, which comes over the link |
 | Dev servers | A Pi's own computer: its plugin, `forwards`. A machine: its pi-env | The hub knows only how their addresses are made |
 
 So the hub answers "who is this?" and the Pi answers "what may they do?".
@@ -249,7 +252,7 @@ Each Pi has its own address, such as `mac.example.com`. Private pages and dev se
   person: old roles don't come back.
 - **Two emails can end up as one person** where Pi stops within the milliseconds in which two use a link for one. That is Pi's to mend, and almost never happens.
 - **The report** goes whole, at each connect and each change, one after the other. One the hub didn't take is tried again: it may be what puts someone out. Until then
-  Pi refuses them itself. A plain request and not a message on the link, which an older hub would end over it. 200 people at most, so that it has a bound.
+  Pi refuses them itself. A plain request and not a message on the link: its answer says that the hub took it. 200 people at most, so that it has a bound.
 - **Nothing is reported before Pi's people are read:** an empty report would throw every guest out at each update of the plugin.
 - People and links stay after **Disconnect**. The links work again once the Pi is back at the same address.
 
@@ -266,6 +269,14 @@ Each Pi has its own address, such as `mac.example.com`. Private pages and dev se
 
 - **A new name leaves the address as it was.** Bookmarks, home screens and the Pi itself have it.
 - An offline Pi opens too: its page says so, and goes on to the Pi once that is back. No "last seen": the hub stores only what section 6 says.
+- **An open page hears of a change** within a quarter of a second, over one stream for all lists (`/api/changes`, server-sent events), and then asks its list's own route. So what
+  someone may see is decided there alone. The hub looks at what the lists answer each person and tells only those for whom that is another answer: a guest doesn't even learn that something
+  changed which they may not see.
+  - Each new connection counts as a change: something may have been missed. A page that isn't looked at has none.
+  - The hub says every ten seconds that nothing is new. Cloudflare ends an answer that is silent for 125 seconds, and a page that hears nothing for 30 connects again: after a sleep a dead
+    connection looks like a silent one. It is a word and no comment line, which a page can't see.
+  - The page connects again by itself. A browser gives up for good after an answer such as Cloudflare's 502, which is what a restarting hub looks like.
+  - It ends with its sign-in, and the page then goes to sign in. One person has 20 at most.
 - While the hub can't be reached, the open page says that each status is unknown.
 - The frame around pages with a `tab`, and `/api/me`, are the core's. A tab shows to whoever may see its page.
 
@@ -309,8 +320,10 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
 - **Flow control:** neither side sends more than the other said it can take. A slow phone slows only its own download.
 - **The first 16 requests of a host may have 1 MB on the way,** all others 256 KB. Only that much moves in one round trip, so it is what a large file is held to on a long
   way. More would be faster still there, but on a slow line every click waits behind it ([numbers](proofs/speed.md)).
-- **Connections to the hub are used again.** A WebSocket's own socket goes over one that a plain request of the Pi left open, which saves two round trips. The question
-  for the computers, every five seconds, always leaves one.
+- **The hub tells each Pi its computers on the link:** the whole list when the link comes up and after each change, never the change alone. So whatever a Pi missed, the next link
+  mends. A machine never gets it.
+- **Each connection to the hub is a new one.** Opening a Pi waits for that ([numbers](proofs/speed.md)). One kept open for it would have to be kept warm by asking, and may be dead when it
+  is needed.
 - **What is on its way back is waited for.** Who asks for a host that left within the last ten seconds, or in the hub's first ten, is answered once it is there, and
   asked again then whether they may. A page load waits two seconds and then says that the host is offline: Pi's service worker shows an empty page after three. A Pi asks for a lost hub again after a quarter of a second, and every five seconds in the end. A silent link is given up after 30.
 - **A host that breaks the protocol loses its link** (1002, never the code for a removed host), and comes back afresh. Both ends log it without content. What only its answer
@@ -346,14 +359,14 @@ A computer without a Pi of its own, which the owner's Pis work on. It runs `pi-e
 
 **In a Pi** (`plugin/machines/`)
 
-- Every connected Pi has the hub's computers as machines of Pi's own (`pi.environments.machine`), within seconds: it asks every five. The hub's names count: another one
-  given in Pi, or a machine deleted there, is put back.
+- Every connected Pi has the hub's computers as machines of Pi's own (`pi.environments.machine`), at once: the hub tells it. The hub's names count: another one
+  given in Pi, or a machine deleted there, is put back. While the hub is away, nothing changes.
 - Who may use one is Pi's machine rule: an Editor's Use for people, Work for a session's agents. The hub doesn't know.
 - **The bytes** are Pi's own client for pi-env (`RemoteExecutionEnv`) over a WebSocket through the hub. A session's worker never has the hub's secret: it goes through a local
   socket of the Pi's server, with a ticket. That alone is good for nothing: whether the agents may work there is asked when it is used, and for as long as the channel is
   open. Once they may not, pi-env stops what was running.
 - A Mac that runs a Pi and is a computer at the hub too shows up in its own Pi twice. Both work, so we leave it.
-- Removed at the hub, a computer is cut off at once, and out of Pi within seconds. Added again, it has the same id in Pi.
+- Removed at the hub, a computer is cut off and out of Pi at once. Added again, it has the same id in Pi.
 
 **Dev servers** (`hub/features/forwards/`, `plugin/forwards/`)
 

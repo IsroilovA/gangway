@@ -5,10 +5,10 @@ import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 import type { Browser } from "../../hub/test/support/browser.ts";
-import { connectHost, ownerBrowser, type TestHub, testHub } from "../../hub/test/support/hub.ts";
+import { addComputer, connectHost, ownerBrowser, type TestHub, testHub } from "../../hub/test/support/hub.ts";
 import { closed, eventually, opened } from "../../hub/test/support/scripted-host.ts";
-import { encodeData } from "../../protocol/index.ts";
-import { askHub, connectionsTo, nothing } from "../connection/hub-api.ts";
+import { encodeData, type Machines } from "../../protocol/index.ts";
+import { askHub, nothing } from "../connection/hub-api.ts";
 import { keepLink } from "../connection/link.ts";
 import { Mark } from "../connection/mark.ts";
 import type { LinkStatus } from "../contract.ts";
@@ -17,6 +17,8 @@ let hub: TestHub;
 let owner: Browser;
 let pi: Server;
 let seen: LinkStatus[];
+/** Each list of computers the hub told of. */
+const told: Machines[] = [];
 let stop: () => Promise<void>;
 /** What keeps this Pi's link. */
 let parts: Parameters<typeof keepLink>[0];
@@ -51,6 +53,7 @@ beforeAll(async () => {
 		forwarded: (forward) => forwards.get(forward),
 		port: () => (pi.address() as AddressInfo).port,
 		show: (status) => seen.push(status),
+		computers: (all) => told.push(all),
 		report: () => {},
 	};
 	const kept = keepLink(parts, stopping.signal);
@@ -280,19 +283,6 @@ describe("a WebSocket", () => {
 		expect(headers["accept-language"]).toBe("de, en");
 	});
 
-	it("goes to the hub over the connection a plain request left open", async () => {
-		const address = hub.settings.hub;
-		const free = () => Object.values(connectionsTo(new URL(address)).freeSockets).flat().length;
-		const ask = () => askHub(address, { method: "GET", path: "/api/sign-in", answers: nothing });
-		sockets.set("/warm", (socket) => socket.send("hello"));
-		await ask();
-		expect(free()).toBe(1);
-		const socket = owner.socket(at("/warm"));
-		await opened(socket);
-		expect(free()).toBe(0);
-		socket.close();
-	});
-
 	it("closes with the code Pi closed it with, and is refused as Pi refuses it", async () => {
 		sockets.set("/closes", (socket) => socket.close(4005, "enough"));
 		const socket = owner.socket(at("/closes"));
@@ -302,6 +292,17 @@ describe("a WebSocket", () => {
 });
 
 describe("the link", () => {
+	it("brings the hub's computers when it comes up, also what changed while it was down", async () => {
+		await eventually(() => told.length > 0);
+		expect(told.at(-1)).toEqual([]);
+		const { id } = await addComputer(hub, owner, "Attic");
+		await eventually(() => told.at(-1)?.[0]?.name === "Attic");
+		const before = told.length;
+		await hub.restart();
+		await eventually(() => told.length > before);
+		expect(told.at(-1)).toEqual([{ id, name: "Attic" }]);
+	});
+
 	it("comes back after the hub restarted, and says so", async () => {
 		await hub.restart();
 		await eventually(() => seen.at(-1) === "online" && seen.at(-2) === "offline");
@@ -354,6 +355,7 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 				forwarded: () => undefined,
 				port: () => (pi.address() as AddressInfo).port,
 				show: (status) => states.push(status),
+				computers: () => {},
 				report: (reason) => why.push(reason),
 			},
 			stopping.signal,
@@ -458,6 +460,19 @@ describe("a plain request to the hub", () => {
 		other.close();
 		expect(got).toEqual({ kind: "refused", status: 307 });
 		expect(elsewhere).toEqual([]);
+	});
+
+	it("goes over a connection of its own: one left from before may be dead", async () => {
+		const server = createServer((_request, response) => void response.end("null"));
+		let connections = 0;
+		server.on("connection", () => connections++);
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const ask = () => askHub(`http://127.0.0.1:${port}`, { method: "GET", path: "/", answers: nothing });
+		expect([await ask(), await ask()]).toEqual(Array(2).fill({ kind: "answer", value: null }));
+		expect(connections).toBe(2);
+		// None is left, or this would never be told.
+		await new Promise((resolve) => server.close(resolve));
 	});
 
 	it("reads no more than a hub ever answers", async () => {

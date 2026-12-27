@@ -7,14 +7,13 @@ import { Menu } from "../../../core/web/menu.tsx";
 import { useAsked } from "../../../core/web/use-asked.ts";
 import type { Published } from "../contract.ts";
 
-const LOOK_MS = 4_000;
 const SAID_MS = 2_000;
 
 export const path = "/pages";
 export const tab = "Pages";
 
 export function Page() {
-	const { value: list, error, again } = useAsked<readonly Published[]>("/api/pages", LOOK_MS);
+	const { value: list, error, again } = useAsked<readonly Published[]>("/api/pages", true);
 	const [failed, setFailed] = useState<unknown>();
 	const [changing, setChanging] = useState<string>();
 	/** What came of copying a link, for a moment in the place of what its row says. */

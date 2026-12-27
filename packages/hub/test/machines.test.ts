@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
 	guestsPath,
+	HOST_PROTOCOL,
 	hostPath,
 	linkPath,
 	MACHINE_PROTOCOL,
 	machinePath,
-	machinesPath,
 	PI_ENV_LINK,
 	pagesPath,
 } from "@gangway/protocol";
@@ -22,7 +22,11 @@ import { CODE_MS, Codes } from "../src/features/machines/codes.ts";
 import { scriptFor } from "../src/features/machines/script.ts";
 import { Browser } from "./support/browser.ts";
 import {
+	addComputer as addComputerAt,
+	codeOf as codeAt,
 	connectHost,
+	enroll as enrollAt,
+	form as formOf,
 	onceGivenUp,
 	openBoth,
 	ownerBrowser,
@@ -43,30 +47,14 @@ let computer: ScriptedHost;
 const url = (path: string) => `${hub.settings.hub}${path}`;
 const hubHost = () => new URL(hub.settings.hub).host;
 const id = (): string => crypto.randomUUID();
-const codeOf = async (): Promise<string> => {
-	const { command } = JSON.parse((await owner.ask(url("/api/computers/command"), post())).body);
-	return /GANGWAY_CODE=(\S+) sh$/.exec(command)?.[1] ?? "";
-};
-/** What pi-env sends, as it sends it: a form. */
+const codeOf = () => codeAt(hub, owner);
 const form = (path: string, fields: Readonly<Record<string, string>>, from = new Browser(hub.port)) =>
-	from.ask(url(path), {
-		method: "POST",
-		headers: { "content-type": "application/x-www-form-urlencoded" },
-		body: new URLSearchParams(fields).toString(),
-	});
-const ENROLL = "urn:radius:params:oauth:grant-type:enrollment_code";
-const enroll = (code: string, server_id = id(), name = "Attic") =>
-	form("/v1/oauth/token", { grant_type: ENROLL, client_id: "pi-env", code, server_id, name });
+	from.ask(url(path), formOf(fields));
+const enroll = (code: string, server_id = id(), name = "Attic") => enrollAt(hub, code, server_id, name);
 const listed = async () =>
 	JSON.parse((await owner.ask(url("/api/computers"))).body) as { id: string; name: string; online: boolean }[];
 
-/** A computer that is added and linked, and does what a test says. */
-async function addComputer(name = "Attic"): Promise<ScriptedHost> {
-	const { server_id, access_token } = JSON.parse((await enroll(await codeOf(), id(), name)).body);
-	const host = new ScriptedHost(hub.port, hubHost(), server_id, access_token);
-	await host.connect({ protocol: PI_ENV_LINK });
-	return host;
-}
+const addComputer = (name?: string) => addComputerAt(hub, owner, name);
 
 /** A Pi's channel to a machine, as the plugin opens it. */
 const dial = (pi: ScriptedHost, machine: string, secret = pi.secret) =>
@@ -148,7 +136,11 @@ describe("adding a computer", () => {
 
 	it("rule 7: lets nobody try codes for long", async () => {
 		const guesser = new Browser(hub.port);
-		const fields = { grant_type: ENROLL, code: "guess", server_id: id() };
+		const fields = {
+			grant_type: "urn:radius:params:oauth:grant-type:enrollment_code",
+			code: "guess",
+			server_id: id(),
+		};
 		const answers = await Promise.all(Array.from({ length: 40 }, () => form("/v1/oauth/token", fields, guesser)));
 		expect(answers.filter(({ status }) => status === 429).length).toBeGreaterThan(0);
 		expect((await form("/v1/oauth/token", { grant_type: "password" })).status).toBe(400);
@@ -292,7 +284,7 @@ describe("a computer's credential", () => {
 		const attic = await addComputer("Cellar");
 		const as = { authorization: `Bearer ${computer.secret}` };
 		const anyone = new Browser(hub.port);
-		for (const path of [machinesPath(computer.id), machinesPath(mac.id), pagesPath(computer.id)])
+		for (const path of [pagesPath(mac.id), pagesPath(computer.id)])
 			expect((await anyone.ask(url(path), { headers: as })).status, path).toBe(403);
 		expect(await computer.report(["bob@example.com"])).toBe(403);
 		expect(
@@ -339,12 +331,7 @@ describe("a Pi's way to a computer", () => {
 		await expect(opened(dial(mac, id()))).rejects.toThrow("404");
 		await expect(opened(dial(mac, computer.id, "nobody's"))).rejects.toThrow("401");
 		computer.link.close();
-		await eventually(async () => {
-			const answer = await new Browser(hub.port).ask(url(machinesPath(mac.id)), {
-				headers: { authorization: `Bearer ${mac.secret}` },
-			});
-			return JSON.parse(answer.body).machines[0].online === false;
-		});
+		await eventually(async () => (await listed())[0]?.online === false);
 		await onceGivenUp(() => expect(opened(dial(mac, computer.id))).rejects.toThrow("503"));
 	});
 
@@ -362,6 +349,48 @@ describe("a Pi's way to a computer", () => {
 		await owner.ask(url(`/api/hosts/${vps.id}`), { method: "DELETE" });
 		await Promise.all(ends);
 		expect([others.near.readyState, others.far.readyState]).toEqual([WebSocket.OPEN, WebSocket.OPEN]);
+	});
+});
+
+describe("the list a Pi is told", () => {
+	/** Every list `host` was told, by the names in it. */
+	const toldTo = (host: ScriptedHost) =>
+		host.heard.flatMap((heard) => (heard.type === "machines" ? [heard.machines.map(({ name }) => name)] : []));
+	const rename = (host: ScriptedHost, name: string) =>
+		owner.ask(url(`/api/hosts/${host.id}`), { ...post({ name }), method: "PUT" });
+
+	it("comes whole with the link and after each change, without a question", async () => {
+		const vps = await connectHost(hub, owner, "VPS");
+		await vps.connect();
+		await eventually(() => toldTo(vps).length === 1);
+		const [first] = vps.heard;
+		expect(first).toEqual({ version: 2, type: "machines", machines: [{ id: computer.id, name: "Attic" }] });
+		const cellar = await addComputer("Cellar");
+		await rename(cellar, "Den");
+		await owner.ask(url(`/api/hosts/${cellar.id}`), { method: "DELETE" });
+		await eventually(() => toldTo(vps).length === 4);
+		expect(toldTo(vps)).toEqual([["Attic"], ["Attic", "Cellar"], ["Attic", "Den"], ["Attic"]]);
+		await owner.ask(url(`/api/hosts/${vps.id}`), { method: "DELETE" });
+	});
+
+	it("is mended by the next link, whatever was missed", async () => {
+		mac.link.terminate();
+		await rename(computer, "Loft");
+		mac.heard.length = 0;
+		await mac.connect();
+		await eventually(() => toldTo(mac).length === 1);
+		expect(toldTo(mac)).toEqual([["Loft"]]);
+	});
+
+	it("rule 2: is told to no computer, not even to one that says it is a Pi", async () => {
+		const cellar = await addComputer("Cellar");
+		await computer.connect({ protocol: HOST_PROTOCOL });
+		await rename(cellar, "Den");
+		await eventually(() => toldTo(mac).some((names) => names.includes("Den")));
+		for (const host of [computer, cellar]) {
+			expect(host.heard).toEqual([]);
+			expect(host.asMachine).toEqual([]);
+		}
 	});
 });
 

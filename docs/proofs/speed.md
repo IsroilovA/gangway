@@ -11,9 +11,9 @@ then 100 and 100. A new connection paid its round trips. Mostly two or three tri
 | The open page of a Pi, after the hub was away for 1 to 20 s | 1.6 to 4.9 s | 1.3 to 5.5 s |
 | The same, after the network of the Pi's computer changed | 31 to 32 s | 31 s |
 | A Pi's page, opened while the Pi restarts | 2.2 s | 4.6 s |
-| A new Pi in the list, from "Connect" | 1.3 s | 1.7 to 2.7 s |
+| A new Pi in the list, from "Connect" (since then: up to 5 s) | 1.3 s | 1.7 to 2.7 s |
 | Opening a Pi, the first time | 2.4 to 2.6 s | 6.0 s |
-| Opening a Pi again, or going to another | 1.1 to 1.3 s | 2.5 to 2.9 s |
+| Opening a Pi again, or going to another (since then: 0.3 s more, below) | 1.1 to 1.3 s | 2.5 to 2.9 s |
 | A new terminal | 1.05 s | 2.7 s |
 | The hub's list, again | 0.3 s | 0.7 s |
 | A key in a terminal | 0.2 s | 0.43 s |
@@ -28,6 +28,21 @@ At the Pi's local address: 0.1 to 0.15 s to open it, 0.12 s for a terminal, 0.05
 - **An open page of Pi's asks again** after 0.25 s, then twice as long each time, up to 5 s. So after a longer absence of the hub it may still wait that long.
 - Pi's service worker shows an empty page once a page load takes three seconds. So the hub holds one for two at most.
 
+## What being told instead of asking costs
+
+Until then a Pi asked the hub for its computers every five seconds, and an open page of the hub for its list every one to four. Measured once before and once after, with 40 ms each
+way between hub and Pi and none before the browser, over https, nine tries each:
+
+| | Asking | Told |
+|---|---|---|
+| Requests a minute of a connected Pi nobody uses | 12 | 0 |
+| Requests a minute of an open page: Pis, Computers, Pages | 60, 60, 15 | 0, over one stream |
+| A new computer in the open page | up to 1 s | 0.3 s |
+| Opening a Pi again (the middle one) | 0.70 s | 1.00 s |
+
+The last is the price: the questions always left a connection to the hub, which the WebSocket of the opened page took over. Now it makes its own. Keeping one ready is left out: it
+would have to be kept warm by asking, or be made on a guess.
+
 ## The hub itself
 
 0.11 ms for a request it carries, 0.14 ms for its list. 50 open pages cost it about 1 MB. Nothing is compressed twice.
@@ -38,6 +53,5 @@ At the Pi's local address: 0.1 to 0.15 s to open it, 0.12 s for a terminal, 0.05
 - **Compressing the hub's own files:** Cloudflare in front does it.
 - **A larger window, or a sender that finds its own speed.** On a line of 20 Mbit/s a click behind a large file takes 0.57 s with a window of 1 MB, 0.27 s with 256 KB, and one
   second with 2 MB. A sender that adapts got 17 MB/s and 0.4 s, for 50 more lines.
-- **Telling the lists at once** in place of asking every second, and the Pi of a new computer, which asks every five: it would need a channel of its own.
 - **Compressed WebSockets:** Pi sends 20 to 130 KB when a page opens. The price is memory in the hub for each.
 - A network that changes without sleep is noticed after 30 seconds. A sleep longer than that is noticed within five.

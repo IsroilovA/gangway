@@ -84,6 +84,15 @@ describe("the hub's control message", () => {
 		expect(by({ kind: "admin", email })).toBeUndefined();
 	});
 
+	it("says which computers there are", () => {
+		const told = { version: 2, type: "machines", machines: [{ id, name: "Attic" }] };
+		expect(parseHubMessage(JSON.stringify(told))).toEqual(told);
+		expect(parseHubMessage(JSON.stringify({ ...told, machines: [] }))).toBeDefined();
+		for (const machines of [undefined, [{ id: "x", name: "Attic" }], [{ id }], Array(101).fill({ id, name: "a" })])
+			expect(parseHubMessage(JSON.stringify({ ...told, machines }))).toBeUndefined();
+		expect(parseHostMessage(JSON.stringify(told))).toBeUndefined();
+	});
+
 	it("can be refused by its channel, also by a host that is too old to understand it", () => {
 		expect(openedChannel(JSON.stringify({ ...open, principal: { kind: "guest" } }))).toBe(id);
 		expect(openedChannel(JSON.stringify({ ...open, connection_id: "x" }))).toBeUndefined();

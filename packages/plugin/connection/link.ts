@@ -18,6 +18,7 @@ import {
 	isInvite,
 	LINK_MESSAGE_MAX,
 	linkPath,
+	type Machines,
 	openedChannel,
 	parseHubMessage,
 } from "../../protocol/index.ts";
@@ -25,7 +26,6 @@ import type { LinkStatus } from "../contract.ts";
 import type { Channel, ChannelLink, Target } from "./channel.ts";
 import { type ForwardedPort, plainAnswer, programHeaders } from "./forward.ts";
 import { httpChannel } from "./http-channel.ts";
-import { closeWaiting } from "./hub-api.ts";
 import type { Mark } from "./mark.ts";
 import { socketChannel } from "./socket-channel.ts";
 
@@ -40,6 +40,8 @@ type Parts = {
 	/** The port of a dev server the hub names. */
 	readonly forwarded: ForwardedPort;
 	readonly show: (status: LinkStatus) => void;
+	/** The hub's computers, all of them. */
+	readonly computers: (all: Machines) => void;
 	/** For Pi's log: why a link ended. Not told again while it is the same one and no link worked since. */
 	readonly report: (why: string) => void;
 };
@@ -64,7 +66,6 @@ export async function keepLink(parts: Parts, signal: AbortSignal): Promise<void>
 	parts.show("connecting");
 	while (!signal.aborted) {
 		const { worked, status, why }: Ended = await new Link(parts, replace, signal).ended;
-		closeWaiting();
 		if (signal.aborted) return;
 		parts.show(status);
 		if (worked || why !== reported) parts.report(why);
@@ -207,6 +208,8 @@ class Link {
 				return this.#channels.get(message.connection_id)?.credit?.(message.bytes);
 			case "connection_close":
 				return this.#channels.get(message.connection_id)?.close();
+			case "machines":
+				return this.#parts.computers(message.machines);
 			case undefined: {
 				// A newer hub may say more than we know. A browser waits behind a channel, so that gets a no.
 				const id = openedChannel(text);

@@ -15,6 +15,7 @@ import {
 	HOST_CONTROL_MAX,
 	type HubMessage,
 	type MachineMessage,
+	type MachinesTold,
 	PI_ENV_OWNER,
 	type Principal,
 	parseHostMessage,
@@ -176,6 +177,10 @@ export class Link {
 			finished: () => void this.#channels.delete(id),
 		};
 		return channel;
+	}
+
+	tell(message: MachinesTold): void {
+		this.#say(message);
 	}
 
 	/** Whether too much waits here for this host's WebSockets. The one that notices has to go. */

@@ -1,10 +1,11 @@
 // A hub on this computer for one test file, and its owner signed in by the one-time link.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PI_ENV_LINK } from "@gangway/protocol";
 import { vi } from "vitest";
 import { freePort } from "../../../../scripts/local/free-port.ts";
 import { CLIENT } from "../../../../scripts/local/provider.ts";
@@ -156,6 +157,39 @@ export async function openBoth(hub: TestHub, browser: Browser, host: ScriptedHos
 	await opened(socket);
 	host.heard.length = 0;
 	return { cut, socket: closed(socket), own: closed(own), channel: first };
+}
+
+/** `fields` as pi-env sends them. */
+export const form = (fields: Readonly<Record<string, string>>) => ({
+	method: "POST",
+	headers: { "content-type": "application/x-www-form-urlencoded" },
+	body: new URLSearchParams(fields).toString(),
+});
+
+/** Asks to add a computer with `code`, as pi-env does. */
+export const enroll = (hub: TestHub, code: string, server_id: string = randomUUID(), name = "Attic") =>
+	new Browser(hub.port).ask(
+		`${hub.settings.hub}/v1/oauth/token`,
+		form({
+			grant_type: "urn:radius:params:oauth:grant-type:enrollment_code",
+			client_id: "pi-env",
+			...{ code, server_id, name },
+		}),
+	);
+
+/** A code to add a computer with, out of the command the hub gives `owner`. */
+export async function codeOf(hub: TestHub, owner: Browser): Promise<string> {
+	const { command } = JSON.parse((await owner.ask(`${hub.settings.hub}/api/computers/command`, post())).body);
+	return /GANGWAY_CODE=(\S+) sh$/.exec(command)?.[1] ?? "";
+}
+
+/** A computer that is added and linked, and does what a test says. */
+export async function addComputer(hub: TestHub, owner: Browser, name = "Attic"): Promise<ScriptedHost> {
+	const added = await enroll(hub, await codeOf(hub, owner), randomUUID(), name);
+	const { server_id, access_token } = JSON.parse(added.body);
+	const host = new ScriptedHost(hub.port, new URL(hub.settings.hub).host, server_id, access_token);
+	await host.connect({ protocol: PI_ENV_LINK });
+	return host;
 }
 
 /** Connects a host called `name` the way a Pi does it, approved by `owner`. It isn't linked yet. */

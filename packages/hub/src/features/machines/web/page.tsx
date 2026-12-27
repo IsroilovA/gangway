@@ -6,13 +6,11 @@ import { useAsked } from "../../../core/web/use-asked.ts";
 import { HostList } from "../../hosts/web/host-list.tsx";
 import type { Command, Computer } from "../contract.ts";
 
-const LOOK_MS = 1_000;
-
 export const path = "/computers";
 export const tab = "Computers";
 
 export function Page() {
-	const { value: list, error, again } = useAsked<readonly Computer[]>("/api/computers", LOOK_MS);
+	const { value: list, error, again } = useAsked<readonly Computer[]>("/api/computers", true);
 	/** The computers that were here when adding began: another one is the one being added. */
 	const [before, setBefore] = useState<ReadonlySet<string>>();
 	/** The one that just came. */

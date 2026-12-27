@@ -4,7 +4,6 @@
 import { type Transport, type TransportEvents, WebSocket } from "@earendil-works/pi-roam/v1/server";
 import { CHANNEL_MESSAGE_MAX, CLOSE, MACHINE_PROTOCOL, machinePath } from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
-import { connectionsTo } from "../connection/hub-api.ts";
 import type { Membership } from "../connection/link.ts";
 import { messages } from "../messages.ts";
 
@@ -21,7 +20,6 @@ export function openChannel(
 	const url = new URL(machinePath(host, machine), hub);
 	url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
 	const socket = new WebSocket(url, MACHINE_PROTOCOL, {
-		agent: connectionsTo(url),
 		headers: { authorization: `Bearer ${secret}` },
 		handshakeTimeout: OPEN_MS,
 		maxPayload: CHANNEL_MESSAGE_MAX,

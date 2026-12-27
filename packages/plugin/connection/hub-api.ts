@@ -1,7 +1,7 @@
 // The few plain requests to the hub, around its link. What it answers is checked and bounded: it is another computer.
 
-import { type IncomingMessage, Agent as PlainAgent, request as plainRequest } from "node:http";
-import { Agent as SafeAgent, request as safeRequest } from "node:https";
+import { type IncomingMessage, request as plainRequest } from "node:http";
+import { request as safeRequest } from "node:https";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { type Check, isThisComputer, parsed } from "../../protocol/index.ts";
@@ -28,28 +28,14 @@ type HubRequest<T> = {
 	readonly answers: Check<T>;
 };
 
-const plain = new PlainAgent({ keepAlive: true });
-const safe = new SafeAgent({ keepAlive: true });
-
-/**
- * The connections to a hub at `url`. A channel's WebSocket goes over one that a plain request left open, so it is there
- * after one round trip and not three. There is always one: the hub is asked for its list of computers all the time.
- */
-export const connectionsTo = ({ protocol }: URL): PlainAgent => (/^(https|wss):$/.test(protocol) ? safe : plain);
-
-/** Closes those that wait to be used. Once the link broke they may be as dead, and whoever takes one waits for nothing. */
-export function closeWaiting(): void {
-	for (const { freeSockets } of [plain, safe])
-		for (const socket of Object.values(freeSockets).flat()) socket?.destroy();
-}
-
 export async function askHub<T>(hub: string, request: HubRequest<T>, signal?: AbortSignal): Promise<HubAnswer<T>> {
 	const timeout = AbortSignal.timeout(request.upload === undefined ? ANSWER_MS : UPLOAD_MS);
 	const url = new URL(request.path, hub);
 	try {
 		const sent = (url.protocol === "https:" ? safeRequest : plainRequest)(url, {
 			method: request.method,
-			agent: connectionsTo(url),
+			// Each has a connection of its own: one kept from before may be dead, and whoever takes it waits for nothing.
+			agent: false,
 			headers: {
 				...(request.secret === undefined ? {} : { authorization: `Bearer ${request.secret}` }),
 				...(request.body === undefined ? {} : { "content-type": "application/json" }),

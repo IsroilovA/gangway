@@ -29,6 +29,8 @@ type Parts = {
 	readonly database: Database;
 	/** A host is gone: what is open to it has to close. */
 	readonly onRemoved: (host: string) => void;
+	/** The list of hosts is another one. */
+	readonly onChanged: () => void;
 };
 
 const Naming = object({ name: text({ min: 1, max: NAME_MAX }) });
@@ -37,9 +39,9 @@ const Code = object({ code: text({ min: 1, max: 40 }) });
 /** Few enough that a code can't be guessed in the minutes it lasts. */
 const CODE_TRIES = { times: 10, perMs: 60_000 };
 
-export function createHosts({ settings, database, onRemoved }: Parts) {
+export function createHosts({ settings, database, onRemoved, onChanged }: Parts) {
 	const ownLabel = new URL(settings.hub).hostname.split(".")[0] ?? "";
-	const hosts = new Hosts(database, [ownLabel]);
+	const hosts = new Hosts(database, [ownLabel], onChanged);
 	const pairings = new Pairings();
 	const addressFor = (label: string): string => addressOf(settings, label);
 	const remove = (id: string): boolean => {

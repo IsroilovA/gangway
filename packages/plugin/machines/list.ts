@@ -1,8 +1,8 @@
 // Which machines Pi has: those the hub lists, under the names they have there. A machine keeps its id in Pi for as long
 // as it is at the hub, and gets the same one when it comes back, so sessions that worked on it go on there.
 //
-// The hub is asked now and then: a new computer is there within seconds, and one that was removed is closed at the hub
-// already. A hub that can't be reached changes nothing. A Pi that is disconnected has no machines.
+// The hub says which there are whenever that changes, and Pi when one of them was renamed or deleted here, which is put
+// back. A hub that can't be reached changes nothing. A Pi that is disconnected has no machines.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -15,16 +15,13 @@ import {
 	reportError,
 	str,
 	until,
-	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { MachineList as Listed, machinesPath } from "../../protocol/index.ts";
+import { callerKey, Gives, makeThing, Things } from "@earendil-works/pi-roam/v1/server";
+import type { Machines } from "../../protocol/index.ts";
 import { Connection } from "../connection/connection.ts";
-import { askHub } from "../connection/hub-api.ts";
+import { keepUp } from "../keep-up.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { GangwayMachine, GangwayMachineId } from "./contract.ts";
-
-const ASK_MS = 5_000;
 
 /** Server code of this plugin only. It checks no caller. */
 export const MachineList = gangwayPlugin.local("machine-list", {
@@ -52,27 +49,16 @@ export function serveMachineList(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MachineList, (_params, self) => {
 		const stored = self.document(Stored);
 		const things = self.get(Things, {});
-		const connection = self.get(Connection, {});
+		const { computers } = self.get(Connection, {});
+		/** The names of our machines in Pi, as one text. */
+		const names = self.writable("");
+		/** What the hub lists beside what Pi has: another value whenever either is, or the two would drift apart. */
+		const due = self.derive(
+			[computers, stored, names],
+			([wanted, { ids }, names]) => wanted && { wanted, ids, names },
+		);
 
-		/** What the hub lists. `undefined`: it can't be known now. */
-		const listed = async (ctx: Ctx<PiRoamPrincipal>): Promise<Listed["machines"] | undefined> => {
-			const now = connection.stands.value;
-			if (now.kind !== "connected") return [];
-			const joined = now.link === "online" ? await connection.membership({}, ctx) : null;
-			if (joined === null) return undefined;
-			const request = {
-				method: "GET",
-				path: machinesPath(joined.host),
-				secret: joined.secret,
-				answers: Listed,
-			} as const;
-			const answer = await askHub(joined.hub, request, ctx.abortSignal);
-			return answer.kind === "answer" ? answer.value.machines : undefined;
-		};
-
-		const follow = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
-			const wanted = await listed(ctx);
-			if (wanted === undefined) return;
+		const follow = async (wanted: Machines, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const there = new Map(
 				Object.entries(stored.value.ids).map(([machine, id]) => [id, machine as GangwayMachineId]),
 			);
@@ -90,19 +76,29 @@ export function serveMachineList(host: FacetHost<PiRoamPrincipal>): void {
 			for (const machine of there.values()) await things.remove({ thing: machine }, ctx);
 		};
 
-		self.onLive(async (ctx) => {
-			while (ctx.abortSignal?.aborted !== true) {
-				const now = connection.stands.value;
-				await follow(ctx).catch((error: unknown) => {
-					if (ctx.abortSignal?.aborted !== true)
-						reportError("gangway: following the hub's list of computers", error, ctx);
-				});
-				// At once when the link comes or the hub is another one.
-				const wait = AbortSignal.any([AbortSignal.timeout(ASK_MS), ...(ctx.abortSignal ? [ctx.abortSignal] : [])]);
-				await until(connection.stands, (value) => value !== now, withAbortSignal(wait, BACKGROUND_CONTEXT)).catch(
-					() => {},
-				);
+		const watchNames = async (ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
+			const owner = { kind: "person", person: await things.owner({}, ctx), name: "" } as const;
+			const { answers } = await ctx.get(Gives, {
+				workspace: await things.pi({}, ctx),
+				callerKey: callerKey(owner),
+			});
+			for (;;) {
+				const now = answers.value;
+				const ours = Object.values(now).filter(({ kind }) => kind === GangwayMachine.name);
+				names.set(JSON.stringify(ours.map(({ name }) => name)));
+				await until(answers, (value) => value !== now, ctx);
 			}
+		};
+
+		self.onLive(async (ctx) => {
+			const failed = (error: unknown) => reportError("gangway: following the hub's list of computers", error, ctx);
+			// The first goes on until this object ends, which it says by an error.
+			await Promise.all([
+				watchNames(ctx).catch((error: unknown) => {
+					if (!ctx.abortSignal?.aborted) failed(error);
+				}),
+				keepUp(due, ({ wanted }) => follow(wanted, ctx), failed, ctx),
+			]);
 		});
 
 		return {

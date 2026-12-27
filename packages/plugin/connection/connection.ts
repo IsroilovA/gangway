@@ -3,6 +3,7 @@
 
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+	arr,
 	BACKGROUND_CONTEXT,
 	contribute,
 	type FacetHost,
@@ -22,13 +23,21 @@ import {
 import { Http, OneThing, PageHeadScripts, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { RelayedIdentities, SignInProviders } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { approvalPath, GUESTS_MAX, type GuestReport, guestsPath, hostPath, NAME_MAX } from "../../protocol/index.ts";
+import {
+	approvalPath,
+	GUESTS_MAX,
+	type GuestReport,
+	guestsPath,
+	hostPath,
+	type Machines,
+	NAME_MAX,
+} from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
 import { ConnectionState, ConnectRequest, GangwayConnection, type LinkStatus } from "../contract.ts";
 import { DeviceForwards } from "../forwards/device.ts";
+import { keepUp } from "../keep-up.ts";
 import { messages } from "../messages.ts";
 import { Guests } from "../people/guests.ts";
-import { keepReported } from "../people/report.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { askHub, hubOrigin, nothing } from "./hub-api.ts";
 import { identities, ownerProvider, signInScript } from "./identity.ts";
@@ -46,6 +55,8 @@ export const Connection = gangwayPlugin.local("connection-state", {
 		stands: ConnectionState,
 		/** What it takes to ask the hub for something as this Pi: for what else of the plugin does. */
 		membership: method(obj({}), union([Membership, nul()])),
+		/** The hub's computers as it last told: none without a hub, `null` until one did. */
+		computers: union([arr(obj({ id: str(), name: str() })), nul()]),
 		connect: method(ConnectRequest),
 		cancel: method(obj({})),
 		disconnect: method(obj({})),
@@ -87,6 +98,8 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const { guests } = self.get(Guests, {});
 		/** The emails in the last report the hub took. */
 		const told = self.writable<readonly string[]>([]);
+		/** What the hub said its computers are, to this Pi as `host`. */
+		const computers = self.writable<{ readonly host: string; readonly all: Machines } | null>(null);
 		const { rows: forwards } = self.get(DeviceForwards, {});
 		const mark = new Mark();
 
@@ -182,9 +195,8 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 							reportWarning(`gangway: the hub lets in ${GUESTS_MAX} people, and no more`, BACKGROUND_CONTEXT);
 						const body: GuestReport = { guests: emails.slice(0, GUESTS_MAX) };
 						const request = { method: "PUT", path: guestsPath(host), secret, body, answers: nothing } as const;
-						const took = (await askHub(hub, request, signal)).kind === "answer";
-						if (took) told.set(body.guests);
-						return took;
+						if ((await askHub(hub, request, signal)).kind !== "answer") throw new Error("the hub didn't take it");
+						told.set(body.guests);
 					};
 					const failed = () =>
 						reportWarning("gangway: the hub didn't take the list of people", BACKGROUND_CONTEXT);
@@ -196,11 +208,12 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 								port,
 								forwarded,
 								show: (status) => link.set(status),
+								computers: (all) => computers.set({ host, all }),
 								report,
 							},
 							signal,
 						),
-						keepReported(reported, tell, failed, signal),
+						keepUp(reported, tell, failed, withAbortSignal(signal, BACKGROUND_CONTEXT)),
 					]);
 				}
 			}
@@ -240,6 +253,10 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 				if (asked === null || typeof asked === "string") return { kind: "none", failed: asked ?? "no" };
 				const approveAt = new URL(approvalPath(asked.code), asked.hub).href;
 				return { kind: "pairing", hub: asked.hub, code: asked.code, approveAt };
+			}),
+			computers: self.derive([joined, computers], ([now, told]) => {
+				if (now === null) return [];
+				return told?.host === now.host ? [...told.all] : null;
 			}),
 			membership: async () => {
 				const now = joined.value;

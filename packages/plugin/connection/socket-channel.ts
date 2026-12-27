@@ -11,7 +11,6 @@ import {
 	joinSockets,
 } from "../../protocol/index.ts";
 import { BOTH, type Carried, type Channel, type ChannelLink } from "./channel.ts";
-import { connectionsTo } from "./hub-api.ts";
 
 /** Where the hub takes this channel's socket, and the secret it asks for. */
 export type SocketAtHub = { readonly url: URL; readonly secret: string };
@@ -70,7 +69,6 @@ export function socketChannel({ open, headers, host, port }: Carried, at: Socket
 		pi.pause();
 		hub = new WebSocket(at.url, CHANNEL_PROTOCOL, {
 			...OPTIONS,
-			agent: connectionsTo(at.url),
 			headers: { authorization: `Bearer ${at.secret}` },
 		});
 		hub.on("error", () => fail(CLOSE.failed));

@@ -8,7 +8,6 @@ import { appAt } from "../../app/contract.ts";
 import { EnterCode } from "../../hosts/web/enter-code.tsx";
 import { HostList } from "../../hosts/web/host-list.tsx";
 
-const LOOK_MS = 1_000;
 /** From a home screen: there a Pi's own address would open another browser. */
 const isApp = matchMedia("(display-mode: standalone)").matches;
 
@@ -16,7 +15,7 @@ export const path = "/";
 export const tab = "Pis";
 
 export function Page({ me }: { readonly me: Me }) {
-	const { value: list, error, again } = useAsked<readonly OpenPi[]>("/api/pis", LOOK_MS);
+	const { value: list, error, again } = useAsked<readonly OpenPi[]>("/api/pis", true);
 	return (
 		<>
 			{/* The owner's tabs say it. A guest has none. */}

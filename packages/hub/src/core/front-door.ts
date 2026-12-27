@@ -8,7 +8,7 @@ import {
 	type Server,
 	type ServerResponse,
 } from "node:http";
-import type { Duplex } from "node:stream";
+import { type Duplex, pipeline, Readable } from "node:stream";
 import { parsed } from "@gangway/protocol";
 import { type Access, type Caller, judge, type Person } from "./access.ts";
 import { type Answer, outOfFrame, redirect, refusal } from "./answer.ts";
@@ -209,6 +209,11 @@ const SAFE_HEADERS: readonly (readonly [string, string])[] = [
 ];
 
 export function write(response: ServerResponse, answer: Answer, settings: Pick<Settings, "hub">): void {
+	if (answer.body instanceof Readable) {
+		writeHead(response, answer, settings);
+		// It ends with the response, also with one that is over already.
+		return void pipeline(answer.body, response, () => {});
+	}
 	if (response.destroyed) return;
 	// Bytes are sent as they are, never a copy: it would stay for as long as a browser takes to read it.
 	const body = typeof answer.body === "string" ? Buffer.from(answer.body) : answer.body;
@@ -216,17 +221,17 @@ export function write(response: ServerResponse, answer: Answer, settings: Pick<S
 	response.end(response.req.method === "HEAD" ? undefined : body);
 }
 
-/** The start of an answer whose body of `length` bytes its writer sends. */
+/** The start of an answer whose body its writer sends: `length` bytes, if that is known. */
 export function writeHead(
 	response: ServerResponse,
-	{ status, headers: given, length }: Pick<Answer, "status" | "headers"> & { readonly length: number },
+	{ status, headers: given, length }: Pick<Answer, "status" | "headers"> & { readonly length?: number },
 	{ hub }: Pick<Settings, "hub">,
 ): void {
 	const own = new Set(given.map(([name]) => name));
 	const headers = [
 		...SAFE_HEADERS.filter(([name]) => !own.has(name)),
 		...given,
-		["content-length", String(length)] as const,
+		...(length === undefined ? [] : [["content-length", String(length)] as const]),
 	];
 	if (hub.startsWith("https:")) headers.push(["strict-transport-security", "max-age=31536000"]);
 	// A body that wasn't read to its end would be taken for the next request.

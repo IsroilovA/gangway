@@ -11,7 +11,6 @@ import {
 } from "@gangway/protocol";
 import { WebSocketServer } from "ws";
 import type { Feature } from "../../core/feature.ts";
-import type { Log } from "../../core/log.ts";
 import { socketRoute } from "../../core/route.ts";
 import { asPi, asPiEnv, type Naming } from "./link.ts";
 import { Relay } from "./relay.ts";
@@ -23,8 +22,11 @@ const LINKS = new Map<string, Naming>([
 	[PI_ENV_LINK, asPiEnv],
 ]);
 
-export function createRelay(log: Log): { readonly feature: Feature; readonly relay: Relay } {
-	const relay = new Relay(log);
+export function createRelay(parts: ConstructorParameters<typeof Relay>[0]): {
+	readonly feature: Feature;
+	readonly relay: Relay;
+} {
+	const relay = new Relay(parts);
 	const links = serverFor(LINK_MESSAGE_MAX);
 	const channels = serverFor(CHANNEL_MESSAGE_MAX);
 	const feature: Feature = {
