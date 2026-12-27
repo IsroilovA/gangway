@@ -341,7 +341,7 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
 
 - The link carries control messages, and the bytes of HTTP requests in small frames. Each browser WebSocket gets a socket of its own from the host to the hub.
 - The paths are pi-env's too (`/v1/servers/<id>/connect` and `/channels/<channel>`), with the host's secret as bearer. The plugin offers its own protocol
-  name, so ours can grow without breaking machines.
+  name, so ours can change without breaking machines. It is another one with each change: a hub and a plugin that would misunderstand each other don't connect.
 - Every channel is opened with who it is for, never with what the browser claims.
 - **Flow control:** neither side sends more than the other said it can take. A slow phone slows only its own download.
 - **The first 16 requests of a host may have 1 MB on the way,** all others 256 KB. Only that much moves in one round trip, so it is what a large file is held to on a long

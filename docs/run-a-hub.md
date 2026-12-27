@@ -143,6 +143,7 @@ too.
 ## Update
 
 [The release notes](https://github.com/isroilova/gangway/releases) begin with what changed: the hub, the plugin or both. You update the plugin in each Pi, under **Plugins**.
+When it is both, a Pi may be offline at the hub until both have the new version.
 
 For the hub, [back up](#back-up-and-restore) first, then:
 

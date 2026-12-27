@@ -7,8 +7,8 @@ import { Machines } from "./machines.ts";
 import { Who } from "./people.ts";
 import type { PI_ENV_OWNER } from "./pi-env.ts";
 
-/** The WebSocket subprotocol of a Pi's link. */
-export const HOST_PROTOCOL = "gangway.host.v1";
+/** The WebSocket subprotocol of a Pi's link. Another one whenever what the two say changes: of two versions, they don't connect. */
+export const HOST_PROTOCOL = "gangway.host.v2";
 
 /** The subprotocol of the socket a host opens for one WebSocket channel. */
 export const CHANNEL_PROTOCOL = "gangway.channel.v1";
