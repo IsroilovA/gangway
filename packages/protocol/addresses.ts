@@ -1,5 +1,13 @@
 // What hub and plugin both know about addresses.
 
+import { text } from "./check.ts";
+
+/** The most characters in a label, the first part of an address below the hub's domain, that is made from a name. */
+export const LABEL_MAX = 30;
+
+/** A label that someone may choose. */
+export const Label = text({ max: LABEL_MAX, pattern: /^[a-z0-9]+(-[a-z0-9]+)*$/ });
+
 /** The plugin's sign-in route in Pi (`RelayedIdentities`): Pi signs in there whomever the hub names. */
 export const SIGN_IN_ROUTE = "gangway";
 

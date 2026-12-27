@@ -381,7 +381,7 @@ describe("rule 4: a published page, with the owner signed in at the hub and at t
 	});
 
 	it("changes nothing at the hub, and learns nothing from it or a private page", async () => {
-		const id = new URL(mine.address).host.slice("page--".length).split(".")[0];
+		const id = new URL(mine.address).host.split(".")[0];
 		const answers = await site.evaluate(
 			async ({ hubUrl, id, mine }) => {
 				const quietly = (asked: Promise<Response>) =>

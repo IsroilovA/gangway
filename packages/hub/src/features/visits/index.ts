@@ -17,7 +17,7 @@ import {
 import type { Someone } from "../../core/access.ts";
 import { type Answer, json, redirect, refusal, withCookies } from "../../core/answer.ts";
 import { Attempts } from "../../core/attempts.ts";
-import type { Feature, Guarded } from "../../core/feature.ts";
+import type { Guarded, Site } from "../../core/feature.ts";
 import { addressOf } from "../../core/places.ts";
 import type { Upgrade } from "../../core/route.ts";
 import { loadsInto } from "../../core/sender.ts";
@@ -115,39 +115,37 @@ export function createVisits({ settings, hosts, relay, isGuestAt, door, homeScre
 		return guest;
 	};
 
-	const feature: Feature = {
+	const site: Site = {
+		has: (label) => hosts.byLabel(label) !== undefined,
 		guarded: (label) => guardedOf(hosts.byLabel(label)),
-		site: {
-			family: "",
-			request: (label: string, request: IncomingMessage, response: ServerResponse) => {
-				const found = entry(label, request);
-				if ("status" in found) return write(response, found, settings);
-				const { host, as, who } = found;
-				if (as.kind === "joining") {
-					// Whatever it is doing: all who join share few channels, and anyone could hold them.
-					const over = setTimeout(() => response.destroy(), JOINING_MS);
-					response.on("close", () => clearTimeout(over));
-				}
-				// Whoever only joins may be anyone, and hears no name.
-				const name = as.kind === "joining" ? "This Pi" : host.name;
-				return relay.carry(
-					host.id,
-					carried(found, addressOf(settings, label), request),
-					{ request, response },
-					(why) => {
-						write(response, failure(why, { name, atHub: who.by === "email" }, request, settings.hub), settings);
-					},
-				);
-			},
-			upgrade: (label: string, upgrade: Upgrade) => {
-				const { request, refuse } = upgrade;
-				const origin = addressOf(settings, label);
-				const visitor = door.visitor(label, request);
-				const guest = visitor && guestOf(label, visitor, request);
-				if (guest === undefined || guest.as.kind === "joining") return refuse(401);
-				return relay.carrySocket(guest.host.id, carried(guest, origin, request), upgrade);
-			},
+		request: (label: string, request: IncomingMessage, response: ServerResponse) => {
+			const found = entry(label, request);
+			if ("status" in found) return write(response, found, settings);
+			const { host, as, who } = found;
+			if (as.kind === "joining") {
+				// Whatever it is doing: all who join share few channels, and anyone could hold them.
+				const over = setTimeout(() => response.destroy(), JOINING_MS);
+				response.on("close", () => clearTimeout(over));
+			}
+			// Whoever only joins may be anyone, and hears no name.
+			const name = as.kind === "joining" ? "This Pi" : host.name;
+			return relay.carry(
+				host.id,
+				carried(found, addressOf(settings, label), request),
+				{ request, response },
+				(why) => {
+					write(response, failure(why, { name, atHub: who.by === "email" }, request, settings.hub), settings);
+				},
+			);
+		},
+		upgrade: (label: string, upgrade: Upgrade) => {
+			const { request, refuse } = upgrade;
+			const origin = addressOf(settings, label);
+			const visitor = door.visitor(label, request);
+			const guest = visitor && guestOf(label, visitor, request);
+			if (guest === undefined || guest.as.kind === "joining") return refuse(401);
+			return relay.carrySocket(guest.host.id, carried(guest, origin, request), upgrade);
 		},
 	};
-	return { feature, openTo };
+	return { site, openTo };
 }

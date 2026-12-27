@@ -15,7 +15,7 @@ import type { Who } from "@gangway/protocol";
 import type { Someone } from "../../core/access.ts";
 import { type Answer, redirect, refusal } from "../../core/answer.ts";
 import { ADMISSION, cookie, cookieIn, noCookie, STATE, VISIT } from "../../core/cookies.ts";
-import type { Feature, Guarded, GuardedPlaces } from "../../core/feature.ts";
+import type { Feature, Guarded } from "../../core/feature.ts";
 import { addressOf, pathAt } from "../../core/places.ts";
 import { hashOf, newSecret } from "../../core/random.ts";
 import { type Route, route } from "../../core/route.ts";
@@ -38,8 +38,8 @@ export type Visitor = Someone & {
 type Parts = {
 	readonly settings: Settings;
 	readonly signIn: Pick<SignIn, "standing" | "keep" | "signOut">;
-	/** What the features have at addresses. The first that knows a label answers. */
-	readonly guarded: () => readonly GuardedPlaces[];
+	/** What is at an address and needs a visit. */
+	readonly guardedAt: (label: string) => Guarded | undefined;
 };
 
 const TICKET_PATH = "/__visit";
@@ -58,13 +58,13 @@ export class Door {
 	readonly #passes: Passes;
 	readonly #tickets = new Tickets();
 	readonly #signIn: Parts["signIn"];
-	readonly #guarded: Parts["guarded"];
+	readonly #place: Parts["guardedAt"];
 
-	constructor({ settings, signIn, guarded }: Parts) {
+	constructor({ settings, signIn, guardedAt }: Parts) {
 		this.#settings = settings;
 		this.#passes = new Passes(settings.secret);
 		this.#signIn = signIn;
-		this.#guarded = guarded;
+		this.#place = guardedAt;
 	}
 
 	/** Lets a request at `label` in, or answers it. `framed`: the hub shows such addresses in its frame. */
@@ -201,13 +201,5 @@ export class Door {
 		if (!chose || !place?.mayOpen(STRANGER, to) || this.visitor(label, request, "/") !== undefined)
 			return redirect(to);
 		return redirect(place.arriveAt(to, "admission"), [this.#newAdmission(label)]);
-	}
-
-	#place(label: string): Guarded | undefined {
-		for (const at of this.#guarded()) {
-			const place = at(label);
-			if (place !== undefined) return place;
-		}
-		return undefined;
 	}
 }

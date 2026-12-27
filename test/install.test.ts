@@ -45,7 +45,7 @@ it("loads on a Pi, in its server, its pages and a session", async () => {
 	await away.keyboard.type("publish a page");
 	await away.keyboard.press("Enter");
 	// The tool is the worker's, which runs in a session alone.
-	await away.getByText(/Done:.*page--\w{32}\./).waitFor({ timeout: 60_000 });
+	await away.getByText(/Done:.*[0-9a-f]{32}\./).waitFor({ timeout: 60_000 });
 });
 
 it("brings none of the hub's packages along", () => {

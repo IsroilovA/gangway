@@ -205,7 +205,13 @@ describe("rule 4: a WebSocket for people", () => {
 		const settings = { ...hub.settings, hub: "http://hub.localhost" };
 		server = createFrontDoor({
 			settings,
-			features: [{ site: { family: "new", request: () => {}, upgrade: (_label, { refuse }) => refuse(418) } }],
+			features: [],
+			siteAt: () => ({
+				has: () => true,
+				guarded: () => undefined,
+				request: () => {},
+				upgrade: (_label, { refuse }) => refuse(418),
+			}),
 			identify: { person: async () => undefined, host: () => undefined },
 			log: { info: () => {}, failed: () => {} },
 		});
@@ -217,7 +223,7 @@ describe("rule 4: a WebSocket for people", () => {
 	// No feature has to remember it: this one doesn't.
 	it("opens for an address's own page alone", async () => {
 		const { WebSocket } = await import("ws");
-		const host = "new--a.localhost";
+		const host = "new.localhost";
 		const from = (origin?: string) =>
 			opened(new WebSocket(url, { headers: { host, ...(origin === undefined ? {} : { origin }) } }));
 		await expect(from(`http://${host}`)).rejects.toThrow("418");

@@ -5,6 +5,7 @@ import { INVITE_PATH } from "@gangway/protocol";
 import { describe, expect, it } from "vitest";
 import { type Access, judge, type Person } from "../src/core/access.ts";
 import { Attempts } from "../src/core/attempts.ts";
+import { Labels } from "../src/core/labels.ts";
 import { addressOf, pathAt, placeOf } from "../src/core/places.ts";
 import { hashOf } from "../src/core/random.ts";
 import { matched } from "../src/core/route.ts";
@@ -12,7 +13,6 @@ import { isFromOwnPage, isOwnSocket, loadsInto, mayLeave } from "../src/core/sen
 import { countedAs } from "../src/core/visitor.ts";
 import { Tickets } from "../src/features/door/tickets.ts";
 import type { Host } from "../src/features/hosts/hosts.ts";
-import { labelFor } from "../src/features/hosts/labels.ts";
 import { PAIRING_MS, Pairings } from "../src/features/hosts/pairings.ts";
 import { findFile, partOf, typeOf } from "../src/features/pages/rules.ts";
 import { answerHeaders, requestHeaders } from "../src/features/relay/headers.ts";
@@ -359,9 +359,8 @@ describe("addresses", () => {
 
 	it("each belongs to the hub, one site or nobody", () => {
 		expect(placeOf(hub, "hub.example.com")).toEqual({ kind: "hub" });
-		expect(placeOf(hub, "MAC.example.com")).toEqual({ kind: "site", family: "", label: "mac" });
-		expect(placeOf(hub, "page--3f.example.com")).toEqual({ kind: "site", family: "page", label: "page--3f" });
-		expect(placeOf(hub, "fwd--my-mac--7k.example.com")).toMatchObject({ family: "fwd", label: "fwd--my-mac--7k" });
+		expect(placeOf(hub, "MAC.example.com")).toEqual({ kind: "site", label: "mac" });
+		expect(placeOf(hub, "fwd--my-mac--7k.example.com")).toMatchObject({ label: "fwd--my-mac--7k" });
 		for (const host of [
 			"example.com",
 			"a.b.example.com",
@@ -390,11 +389,16 @@ describe("addresses", () => {
 	});
 
 	it("a name makes a label that is free and nobody's usual one", () => {
-		const free = (name: string, ...taken: string[]) => labelFor(name, new Set(taken));
+		const site = { guarded: () => undefined, request: () => {}, upgrade: () => {} };
+		const free = (name: string, ...taken: string[]) =>
+			new Labels({ hub: "https://gate.example.com" }, () => [
+				{ ...site, has: (label) => taken.includes(label) },
+			]).forHost(name);
 		expect(free("Anna's Mac")).toBe("annas-mac");
 		expect(free("Büro  —  Pi")).toBe("buro-pi");
 		expect(free("Mac", "mac", "mac-2")).toBe("mac-3");
 		expect(free("www")).toBe("my-www");
+		expect(free("Gate", "my-gate")).toBe("my-gate-2");
 		expect(free("日本")).toBe("my-pi");
 		expect(free("x".repeat(80))).toHaveLength(30);
 	});

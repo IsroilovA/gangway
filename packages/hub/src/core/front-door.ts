@@ -15,7 +15,7 @@ import { type Answer, outOfFrame, redirect, refusal, withCookies } from "./answe
 import { Attempts } from "./attempts.ts";
 import { readBody } from "./body.ts";
 import { signInPage } from "./contract.ts";
-import type { Feature } from "./feature.ts";
+import type { Feature, Site } from "./feature.ts";
 import type { Log } from "./log.ts";
 import { addressOf, type Place, placeOf } from "./places.ts";
 import { matched, type Route, type SocketRoute, type Upgrade } from "./route.ts";
@@ -38,16 +38,17 @@ export type Identify = {
 type Parts = {
 	readonly settings: Settings;
 	readonly features: readonly Feature[];
+	/** Who answers at an address below the domain. */
+	readonly siteAt: (label: string) => Site;
 	readonly identify: Identify;
 	readonly log: Log;
 };
 
 const NO_ONE = { person: undefined, cookies: [] } as const;
 
-export function createFrontDoor({ settings, features, identify, log }: Parts): Server {
+export function createFrontDoor({ settings, features, siteAt, identify, log }: Parts): Server {
 	const routes = features.flatMap((feature) => feature.routes ?? []);
 	const sockets = features.flatMap((feature) => feature.sockets ?? []);
-	const sites = new Map(features.flatMap(({ site }) => (site === undefined ? [] : [[site.family, site] as const])));
 	const attempts = new Map(
 		[...routes, ...sockets].flatMap((route) =>
 			route.limit === undefined ? [] : [[route, new Attempts(route.limit)] as const],
@@ -115,10 +116,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 
 	const answerAnywhere = async (place: Place | undefined, request: IncomingMessage, response: ServerResponse) => {
 		if (!isUrl(request.url)) return write(response, refusal(400, "bad_request"), settings);
-		if (place?.kind === "site") {
-			const site = sites.get(place.family);
-			if (site !== undefined) return site.request(place.label, request, response);
-		}
+		if (place?.kind === "site") return siteAt(place.label).request(place.label, request, response);
 		const answer = place?.kind === "hub" ? await answerHub(request) : refusal(404, "not_found");
 		write(response, answer, settings);
 	};
@@ -156,8 +154,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 		if (!isUrl(upgrade.request.url)) return upgrade.refuse(400);
 		if (place?.kind === "site") {
 			if (!isOwnSocket(upgrade.request.headers, addressOf(settings, place.label))) return upgrade.refuse(403);
-			const site = sites.get(place.family);
-			if (site !== undefined) return site.upgrade(place.label, upgrade);
+			return siteAt(place.label).upgrade(place.label, upgrade);
 		}
 		if (place?.kind !== "hub") return upgrade.refuse(404);
 		await openHub(upgrade);

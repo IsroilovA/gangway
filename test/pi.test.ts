@@ -385,7 +385,7 @@ describe("a page an agent publishes", () => {
 
 	it("opens without a sign-in when it was asked to be public, with its image, second page and file", async () => {
 		const said = await ask("publish a public page");
-		address = /http:\/\/page--\w+\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said;
+		address = /http:\/\/[0-9a-f]{32}\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said;
 		await stranger.goto(address);
 		await stranger.getByText("First edition").waitFor();
 		expect(await stranger.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(
@@ -438,7 +438,7 @@ describe("a page an agent publishes", () => {
 		await list.getByText("No pages yet").waitFor();
 
 		const said = await ask("publish a public page");
-		await stranger.goto(/http:\/\/page--\w+\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said);
+		await stranger.goto(/http:\/\/[0-9a-f]{32}\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said);
 		await stranger.getByText("First edition").waitFor();
 		// It would show by itself, seconds later.
 		await list.reload();

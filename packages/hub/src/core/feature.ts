@@ -16,8 +16,6 @@ export type Feature = {
 	readonly sockets?: readonly SocketRoute[];
 	/** Answers at addresses below the domain. */
 	readonly site?: Site;
-	/** What of that needs a visit (`features/door/`). */
-	readonly guarded?: GuardedPlaces;
 	/** Before the first request. */
 	readonly start?: () => Promise<void>;
 	/** Closes what is open to someone who may no longer have it. When a sign-in ended, and now and then: one can also run out. */
@@ -43,10 +41,12 @@ export type WebPage = {
 	};
 };
 
-/** Everything at the addresses `<label>.<domain>` of one family. It streams, so it gets the request itself. */
+/** What a feature has at addresses `<label>.<domain>`. It streams, so it gets the request itself. */
 export type Site = {
-	/** Its labels start with this and `--`. The hosts' own have none (`""`). */
-	readonly family: string;
+	/** Whether `label` is one of its own. No two have the same. Asked anew each time, as `guarded` is: what was there may be gone. */
+	readonly has: (label: string) => boolean;
+	/** What there needs a visit (`features/door/`). */
+	readonly guarded: (label: string) => Guarded | undefined;
 	readonly request: (label: string, request: IncomingMessage, response: ServerResponse) => void | Promise<void>;
 	readonly upgrade: (label: string, upgrade: Upgrade) => void | Promise<void>;
 };
@@ -58,6 +58,3 @@ export type Guarded = {
 	/** The page to go to for someone who just came in and wants the page `to`. `by`: how the hub knows them. */
 	readonly arriveAt: (to: string, by: Who["by"]) => string;
 };
-
-/** What is at `label`. Asked anew each time: what was there may be gone. */
-export type GuardedPlaces = (label: string) => Guarded | undefined;

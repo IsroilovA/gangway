@@ -9,6 +9,7 @@ import { openDatabase } from "./core/database.ts";
 import type { Feature } from "./core/feature.ts";
 import { homeScreenIn } from "./core/files.ts";
 import { createFrontDoor } from "./core/front-door.ts";
+import { Labels } from "./core/labels.ts";
 import type { Log } from "./core/log.ts";
 import type { Settings } from "./core/settings.ts";
 import { webApp } from "./core/web-app.ts";
@@ -64,16 +65,18 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		isGuest: (email) => guests.isGuest(email),
 		onEnded: recheck,
 	});
+	const labels = new Labels(settings, () => parts.flatMap(({ site }) => site ?? []));
 	const { feature: hostsFeature, hosts } = createHosts({
 		settings,
 		database,
+		labels,
 		onRemoved: (host) => relay.disconnect(host, CLOSE.refused, "Removed at the hub"),
 		onChanged: () => {
 			machines.tell();
 			changes.look();
 		},
 	});
-	const door = new Door({ settings, signIn, guarded: () => parts.flatMap(({ guarded }) => guarded ?? []) });
+	const door = new Door({ settings, signIn, guardedAt: (label) => labels.siteOf(label)?.guarded(label) });
 	const visits = createVisits({
 		settings,
 		hosts,
@@ -96,7 +99,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		guestsFeature,
 		relayFeature,
 		door.feature,
-		visits.feature,
+		{ site: visits.site },
 		createForwards({ settings, hosts, relay, door }),
 		machines.feature,
 		createPages({ settings, database, hosts, door, onChanged: () => changes.look() }),
@@ -113,6 +116,8 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 	const server = createFrontDoor({
 		settings,
 		features,
+		// One that nobody has is answered as a Pi's: a stranger isn't told which there are.
+		siteAt: (label) => labels.siteOf(label) ?? visits.site,
 		identify: { person: signIn.person, host: (secret) => hosts.bySecret(secret) },
 		log,
 	});

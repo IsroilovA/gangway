@@ -16,6 +16,7 @@ import {
 import { done, json, refusal } from "../../core/answer.ts";
 import type { Database } from "../../core/database.ts";
 import type { Feature } from "../../core/feature.ts";
+import type { Labels } from "../../core/labels.ts";
 import { addressOf } from "../../core/places.ts";
 import { hashOf } from "../../core/random.ts";
 import { route } from "../../core/route.ts";
@@ -24,7 +25,7 @@ import type { Waiting } from "./contract.ts";
 import { HOST_TABLES, Hosts, type HostsTold } from "./hosts.ts";
 import { PAIRING_MS, Pairings } from "./pairings.ts";
 
-type Parts = HostsTold & { readonly settings: Settings; readonly database: Database };
+type Parts = HostsTold & { readonly settings: Settings; readonly database: Database; readonly labels: Labels };
 
 const Naming = object({ name: text({ min: 1, max: NAME_MAX }) });
 const Code = object({ code: text({ min: 1, max: 40 }) });
@@ -32,9 +33,8 @@ const Code = object({ code: text({ min: 1, max: 40 }) });
 /** Few enough that a code can't be guessed in the minutes it lasts. */
 const CODE_TRIES = { times: 10, perMs: 60_000 };
 
-export function createHosts({ settings, database, ...told }: Parts) {
-	const ownLabel = new URL(settings.hub).hostname.split(".")[0] ?? "";
-	const hosts = new Hosts(database, [ownLabel], told);
+export function createHosts({ settings, database, labels, ...told }: Parts) {
+	const hosts = new Hosts(database, labels, told);
 	const pairings = new Pairings();
 	const addressFor = (label: string): string => addressOf(settings, label);
 
@@ -99,7 +99,7 @@ export function createHosts({ settings, database, ...told }: Parts) {
 					return json({
 						code: found.code,
 						name: found.name,
-						address: addressFor(hosts.labelFor(found.name)),
+						address: addressFor(labels.forHost(found.name)),
 					} satisfies Waiting);
 				},
 			}),

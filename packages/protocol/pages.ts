@@ -5,7 +5,8 @@
 // in that order. So the hub knows before the first byte whether it takes them, no form of it could hold a link or a
 // file twice, and a path is only ever a name in a list: nothing is written to where it says.
 
-import { type Checked, list, object, one, optional, text, whole } from "./check.ts";
+import { Label } from "./addresses.ts";
+import { type Checked, either, list, object, one, optional, text, whole } from "./check.ts";
 import { hostPath } from "./pairing.ts";
 
 const MB = 1024 * 1024;
@@ -27,8 +28,11 @@ export const pagesPath = <H extends string>(host: H) => `${hostPath(host)}/pages
 /** `PUT`: replaces a page of this host. `DELETE`: deletes it. */
 export const pagePath = <H extends string, P extends string>(host: H, page: P) => `${pagesPath(host)}/${page}` as const;
 
-/** Part of the page's address, so it can't be guessed. */
-export const PageId = text({ min: 32, max: 32, pattern: /^[0-9a-f]+$/ });
+/** An address that can't be guessed. Longer than any name, so it is never anything else's. */
+export const RandomLabel = text({ max: 32, pattern: /^[0-9a-f]{32}$/ });
+
+/** The label of the page's address. */
+export const PageId = either(Label, RandomLabel);
 
 /**
  * Where a file is in its folder, as links name it: parts with `/` between them. None starts with a dot: that keeps out

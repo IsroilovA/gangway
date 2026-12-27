@@ -64,7 +64,9 @@ addresses for dev servers.
     the relay; machines needs hosts and the relay; pages needs the door and hosts. Home's page leads to the app's. Nothing goes in circles.
   - **These can go,** with their folder and their lines in `hub.ts`: guests, pages, forwards, and machines (with its part of `packages/hub/from-pi.ts`). In the plugin:
     switcher, pages, machines. People and forwards can't there: the connection asks for their lists.
-  - What needs a visit at its address a feature declares beside its `site` (`guarded`), and the door asks them all. What a feature has open for people it closes in
+  - **Whose an address is, one place says** (`core/labels.ts`): each feature says which it has (`Site.has`), and the front door, the door and whoever gives one ask there. Nobody's
+    address is answered as a Pi's that isn't there, so a stranger isn't told which there are.
+  - What needs a visit at its address a feature declares with its `site` (`guarded`). What a feature has open for people it closes in
     `recheck`, which the hub calls when a sign-in ended, and every few seconds for one that ran out.
   - **Whoever needs to know a change is told, and asks nothing on a timer.** Whoever owns the data says that it changed (`onChanged`, `onTurned`), and `hub.ts` passes it on: to
     the Pis on their links (section 8), to the hub's pages over a stream. A page's list is a route that says `watched`.
@@ -93,7 +95,7 @@ packages/
   hub/src/
     main.ts           starts it. owner-link.ts prints the owner's link, healthy.ts says whether it works
     hub.ts            the list of features, and what each gets from the others
-    core/             settings, database, routes and their access, the front door, what open pages are told. web/: the web app around the pages
+    core/             settings, database, routes and their access, the front door, whose an address is, what open pages are told. web/: the web app around the pages
     features/         each: index.ts (what it adds), contract.ts (shared with its page), web/page.tsx (its page)
       sign-in/        Better Auth, who may sign in
       hosts/          what is connected, pairing, credentials
@@ -460,7 +462,7 @@ one way through the code. The hub keeps a **copy**, so it opens while the Pi is 
 
 **The address**
 
-- `page--<32 random characters>.example.com`. No Pi's address has `--`. What stands before it is a feature's own (`Site.family`).
+- `<32 random characters>.example.com`. That is longer than any name's, so it is never anything else's, and says that a page is gone.
 - What a page asks of the hub, a Pi or a private page is refused as from any other address (rule 4). No cookie is set there but those of a private page's visit.
 - Each answer says: no search engine, no guessing of types, not in another site's frame, no copy in a cache without asking again. A service worker is refused: it would go on
   showing a deleted page.

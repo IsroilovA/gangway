@@ -6,6 +6,7 @@ import type { PageHead } from "@gangway/protocol";
 import type { Database } from "../../core/database.ts";
 
 export type Page = {
+	/** The label of its address. */
 	readonly id: string;
 	/** The host that made it, `null` once that was removed. */
 	readonly host: string | null;

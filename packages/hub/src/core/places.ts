@@ -6,11 +6,11 @@ type Addresses = Pick<Settings, "hub" | "domain">;
 
 export type Place =
 	| { readonly kind: "hub" }
-	/** `label`: the first part of the name, whole. `family`: what stands before its `--`, or nothing, as at a Pi's. */
-	| { readonly kind: "site"; readonly family: string; readonly label: string };
+	/** `label`: the first part of the name. */
+	| { readonly kind: "site"; readonly label: string };
 
-/** `mac`, `page--3f9c` or `fwd--mac--7k2p`: `--` parts a family from the rest. No host's label has one. */
-const LABEL = /^(?:([a-z0-9]+)--)?[a-z0-9]+(?:--?[a-z0-9]+)*$/;
+/** `mac` or `fwd--mac--7k2p`. */
+const LABEL = /^[a-z0-9]+(?:--?[a-z0-9]+)*$/;
 
 /**
  * The hub's address by the name `localhost`, for a hub that is for this computer alone. pi-env takes no other name
@@ -30,8 +30,7 @@ export function placeOf(addresses: Addresses, host: string | undefined): Place |
 	const end = `.${addresses.domain}${hub.port === "" ? "" : `:${hub.port}`}`;
 	if (asked === undefined || !asked.endsWith(end)) return undefined;
 	const label = asked.slice(0, -end.length);
-	const parts = label.length > 63 ? null : LABEL.exec(label);
-	return parts === null ? undefined : { kind: "site", family: parts[1] ?? "", label };
+	return label.length <= 63 && LABEL.test(label) ? { kind: "site", label } : undefined;
 }
 
 /** The origin at `label`. */

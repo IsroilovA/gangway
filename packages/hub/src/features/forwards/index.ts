@@ -52,9 +52,9 @@ export function createForwards({ settings, hosts, relay, door }: Parts): Feature
 	});
 
 	return {
-		guarded: (label) => guardedOf(byLabel(label)),
 		site: {
-			family: FORWARD_FAMILY,
+			has: (label) => label.startsWith(`${FORWARD_FAMILY}--`),
+			guarded: (label) => guardedOf(byLabel(label)),
 			request: (label, request, response) => {
 				// It would see every page load here, and so the ticket in it, which it could pass on (`door/`).
 				if (request.headers["service-worker"] !== undefined)

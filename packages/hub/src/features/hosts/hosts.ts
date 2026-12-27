@@ -4,8 +4,8 @@
 import { randomUUID } from "node:crypto";
 import type { HostKind } from "../../core/access.ts";
 import type { Database } from "../../core/database.ts";
+import type { Labels } from "../../core/labels.ts";
 import { hashOf } from "../../core/random.ts";
-import { labelFor } from "./labels.ts";
 
 export type Host = {
 	readonly id: string;
@@ -39,13 +39,12 @@ const COLUMNS = "id, kind, name, label";
 
 export class Hosts {
 	readonly #database: Database;
-	readonly #reserved: ReadonlySet<string>;
+	readonly #labels: Labels;
 	readonly #told: HostsTold;
 
-	/** `reserved`: labels that are taken by something else, such as the hub's own. */
-	constructor(database: Database, reserved: readonly string[], told: HostsTold) {
+	constructor(database: Database, labels: Labels, told: HostsTold) {
 		this.#database = database;
-		this.#reserved = new Set(reserved);
+		this.#labels = labels;
 		this.#told = told;
 	}
 
@@ -70,13 +69,8 @@ export class Hosts {
 		return this.#database.one<Host>(`SELECT ${COLUMNS} FROM hosts WHERE secret_hash = ?`, hashOf(secret));
 	}
 
-	/** The label a host of this name gets now. */
-	labelFor(name: string): string {
-		return labelFor(name, new Set([...this.#reserved, ...this.all().map(({ label }) => label)]));
-	}
-
 	add({ id = randomUUID(), kind, name, secretHash }: NewHost, now: number): Host {
-		const host: Host = { id, kind, name, label: this.labelFor(name) };
+		const host: Host = { id, kind, name, label: this.#labels.forHost(name) };
 		this.#database.run(
 			"INSERT INTO hosts (id, kind, name, label, secret_hash, added_at) VALUES (?, ?, ?, ?, ?, ?)",
 			...[id, kind, name, host.label, secretHash, now],

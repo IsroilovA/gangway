@@ -26,7 +26,7 @@ import type { Hosts } from "../hosts/hosts.ts";
 import { Bundles } from "./bundles.ts";
 import type { Published } from "./contract.ts";
 import { PAGE_TABLES, type Page, Pages } from "./pages.ts";
-import { FAMILY, idIn, labelOf, PageSite } from "./site.ts";
+import { PageSite } from "./site.ts";
 import { type Refusal, receive } from "./upload.ts";
 
 type Parts = {
@@ -57,12 +57,11 @@ export function createPages({ settings, database, hosts, door, onChanged }: Part
 		onChanged();
 	};
 
-	const addressFor = (page: string): string => addressOf(settings, labelOf(page));
 	const told = ({ id, title, bytes, publishedAt, ...page }: Page): PageInfo => ({
 		page: id,
 		title,
 		public: page.public,
-		address: addressFor(id),
+		address: addressOf(settings, id),
 		bytes,
 		published_at: publishedAt,
 	});
@@ -122,18 +121,10 @@ export function createPages({ settings, database, hosts, door, onChanged }: Part
 		return done;
 	};
 
-	/** A private page as the door knows it. It is asked for a public one too: that may have been private a moment ago. */
-	const guardedOf = (id: string) =>
-		pages.byId(id) && {
-			mayOpen: ({ owner }: { readonly owner: boolean }) => owner,
-			arriveAt: (to: string) => to,
-		};
-
 	return {
 		tables: PAGE_TABLES,
 		pages: [{ path: "/pages", access: "owner" }],
 		site,
-		guarded: (label) => (label.startsWith(`${FAMILY}--`) ? guardedOf(idIn(label)) : undefined),
 		start: async () => bundles.keepOnly(new Set(pages.all().map(({ bundle }) => bundle))),
 		recheck: () => site.recheck(),
 		routes: [

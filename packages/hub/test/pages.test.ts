@@ -90,7 +90,7 @@ describe("a public page", () => {
 			public: true,
 			bytes: Buffer.byteLength(Object.values(files).join("")),
 		});
-		expect(page.address).toMatch(/^http:\/\/page--[0-9a-f]{32}\.localhost:\d+$/);
+		expect(page.address).toMatch(/^http:\/\/[0-9a-f]{32}\.localhost:\d+$/);
 		const read = async (path: string, headers = {}) => stranger.ask(page.address + path, { headers });
 
 		expect(await read("/")).toMatchObject({ status: 200, body: "<h1>first</h1>" });

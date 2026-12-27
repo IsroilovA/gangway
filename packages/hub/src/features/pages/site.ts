@@ -7,6 +7,7 @@
 import { createReadStream } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream";
+import { RandomLabel } from "@gangway/protocol";
 import { type Answer, redirect, refusal } from "../../core/answer.ts";
 import type { Site } from "../../core/feature.ts";
 import { note } from "../../core/note.ts";
@@ -17,11 +18,6 @@ import type { Door } from "../door/door.ts";
 import type { Bundles } from "./bundles.ts";
 import type { Page, PageFile, Pages } from "./pages.ts";
 import { findFile, partOf, typeOf } from "./rules.ts";
-
-export const FAMILY = "page";
-export const labelOf = (page: string): string => `${FAMILY}--${page}`;
-/** The id in the label of a page's address. */
-export const idIn = (label: string): string => label.slice(FAMILY.length + 2);
 
 /** What every answer at a page's address says. */
 const HEADERS: Answer["headers"] = [
@@ -50,7 +46,6 @@ type Parts = {
 type Open = { readonly stands: () => boolean; readonly response: ServerResponse };
 
 export class PageSite implements Site {
-	readonly family = FAMILY;
 	readonly #settings: Settings;
 	readonly #pages: Pages;
 	readonly #bundles: Bundles;
@@ -63,6 +58,13 @@ export class PageSite implements Site {
 		this.#bundles = bundles;
 		this.#door = door;
 	}
+
+	/** A random address stays a page's: whoever has the link is told that it is gone, and not asked to sign in. */
+	readonly has: Site["has"] = (label) => RandomLabel(label) || this.#pages.byId(label) !== undefined;
+
+	/** Asked of a public page too: it may have been private a moment ago. */
+	readonly guarded: Site["guarded"] = (label) =>
+		this.#pages.byId(label) && { mayOpen: ({ owner }) => owner, arriveAt: (to) => to };
 
 	readonly request: Site["request"] = (label, request, response) => {
 		const answer = this.#answer(label, request, response);
@@ -87,7 +89,7 @@ export class PageSite implements Site {
 				: refusal(404, "not_found");
 		// A service worker would go on showing a page that is deleted.
 		if (request.headers["service-worker"] !== undefined) return nothing();
-		const page = this.#pages.byId(idIn(label));
+		const page = this.#pages.byId(label);
 		if (page === undefined) return nothing();
 		let stands = () => this.#pages.byId(page.id)?.public === true;
 		if (!page.public) {
