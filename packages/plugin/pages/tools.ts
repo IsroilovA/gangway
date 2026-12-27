@@ -56,7 +56,7 @@ export function pageTools(host: FacetHost<PiRoamPrincipal>, self: FacetSelf): vo
 				parameters: obj({
 					path: described(
 						str({ min: 1, max: 4096 }),
-						"The folder or HTML file: relative to your working directory, or full, not from `~`.",
+						"The folder or HTML file: relative to your working directory, or full.",
 					),
 					title: described(str({ min: 1, max: 100 }), "One line, for the owner's list of pages."),
 					public: opt(
@@ -69,10 +69,9 @@ export function pageTools(host: FacetHost<PiRoamPrincipal>, self: FacetSelf): vo
 					name: opt(
 						described(
 							str(),
-							"`report`: at report.<domain>. At most 30 lowercase letters, digits and single dashes inside. Only when " +
-								"the person gave or asked for one, or the page is meant to be shared. Names can be guessed: none for " +
-								"a public page that only people with the link should find. With `page`: moves it, and the old link " +
-								"stops.",
+							"`report`: at report.<domain>. Up to 30 lowercase letters, digits and single dashes. Only when the person " +
+								"asked for one, or the page is meant to be shared. A name can be guessed: leave it out if only people " +
+								"with the link should find the page. With `page`: moves it, and the old link stops.",
 						),
 					),
 					page: opt(described(str(), `The page to replace: ${PAGE}`)),
