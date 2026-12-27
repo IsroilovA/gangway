@@ -19,9 +19,9 @@ import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect, useState } from "react";
 import type { OpenPis } from "../../protocol/index.ts";
 import { GangwayHub } from "../contract.ts";
+import { askHere } from "../here.ts";
 import { messages } from "../messages.ts";
 import { gangwayPlugin } from "../plugin.ts";
-import { askHere } from "./here.ts";
 
 const NAME = gangwayPlugin.id("switcher");
 

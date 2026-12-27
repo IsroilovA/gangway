@@ -2,8 +2,8 @@
 
 import { useMessages, ValueRow } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
+import { askHere } from "../here.ts";
 import { messages } from "../messages.ts";
-import { askHere } from "../switcher/here.ts";
 
 export function OnlyHere() {
 	const { t } = useMessages(messages);

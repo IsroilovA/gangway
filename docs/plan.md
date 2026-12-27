@@ -108,6 +108,7 @@ packages/
       forwards/       dev servers
   plugin/
     keep-up.ts        does what a changing value asks for, and again until it worked
+    here.ts           what the hub says at this Pi's address, to the page that asks
     connection/       pairing, the link, passing requests to this Pi, its settings
     people/           who came by a link, the report to the hub
     switcher/         your other Pis, in the title bar
