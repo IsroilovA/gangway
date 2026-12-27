@@ -49,8 +49,8 @@ const HANDSHAKE_MS = 20_000;
 /** Short: whoever has this Pi open waits for it, and asking a hub that is away costs next to nothing. */
 const RETRY_MIN_MS = 250;
 const RETRY_MAX_MS = 5_000;
-/** How often a hub is asked again that said it doesn't know this Pi. It may have been a proxy's word. */
-const UNKNOWN_MS = 5 * 60_000;
+/** How often a hub is asked again where only a person changes something: one that doesn't know this Pi, or has another version. */
+const RARELY_MS = 5 * 60_000;
 
 /** How one link ended. `worked`: it did what it is for, so there is no reason to wait long for the next. */
 type Ended = { readonly worked: boolean; readonly status: LinkStatus; readonly why: string };
@@ -73,7 +73,8 @@ export async function keepLink(parts: Parts, signal: AbortSignal): Promise<void>
 			wait = RETRY_MIN_MS;
 			replace = status !== "replaced";
 		}
-		await sleep(status === "unknown" ? UNKNOWN_MS : wait, undefined, { signal }).catch(() => {});
+		const rarely = status === "unknown" || status === "mismatched";
+		await sleep(rarely ? RARELY_MS : wait, undefined, { signal }).catch(() => {});
 		wait = Math.min(wait * 2, RETRY_MAX_MS);
 	}
 }
@@ -157,11 +158,12 @@ class Link {
 
 	#endedBy(code: number, reason: string): Ended {
 		const removed = this.#refused === 401 || (this.#opened && code === CLOSE.refused);
+		const mismatched = this.#refused === 426;
 		const replaced = this.#refused === 409 || (this.#opened && code === CLOSE.replaced);
 		return {
 			// After a mistake in the protocol the next link may well make it again: that one waits longer.
 			worked: this.#opened && code !== CLOSE.protocol,
-			status: removed ? "unknown" : replaced ? "replaced" : "offline",
+			status: removed ? "unknown" : mismatched ? "mismatched" : replaced ? "replaced" : "offline",
 			why:
 				this.#refused !== undefined ? `the hub answered ${this.#refused}` : this.#why || `${code} ${reason}`.trim(),
 		};

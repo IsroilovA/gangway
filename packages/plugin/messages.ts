@@ -27,6 +27,7 @@ export const messages = gangwayPlugin.messages({
 		connecting: "Connecting…",
 		offline: "Offline, trying again",
 		unknown: "Removed at the hub. Disconnect, then connect again.",
+		mismatched: "Different versions. Update Gangway here and at the hub.",
 		replaced: "Another copy of this Pi is connected instead.",
 		disconnect: "Disconnect",
 		disconnectTitle: "Disconnect from the hub?",

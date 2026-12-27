@@ -39,7 +39,8 @@ export function createRelay(parts: ConstructorParameters<typeof Relay>[0]): {
 				limit: { times: 60, perMs: 60_000 },
 				handle: ({ host, query, headers }, { request, socket, head, refuse }) => {
 					const naming = offered(headers).map((protocol) => LINKS.get(protocol))[0];
-					if (naming === undefined) return refuse(400);
+					// It is of another version, and says so to its owner by this.
+					if (naming === undefined) return refuse(426);
 					// Two copies of one Pi would else take the link from each other for ever.
 					if (query.get("replace") !== "1" && relay.isOnline(host)) return refuse(409);
 					links.handleUpgrade(request, socket, head, (link) => relay.connect(host, link, naming));

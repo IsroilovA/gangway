@@ -148,7 +148,7 @@ function ConnectedRows({
 	readonly children: ReactNode;
 }) {
 	const { t } = useMessages(messages);
-	const problem = link === "unknown" || link === "replaced";
+	const problem = link === "unknown" || link === "mismatched" || link === "replaced";
 	return (
 		<RowList>
 			<ValueRow

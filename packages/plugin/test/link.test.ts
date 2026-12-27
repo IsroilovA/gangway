@@ -399,6 +399,32 @@ describe("before a hub that is broken or gone quiet, the link", () => {
 		expect(why).toEqual(["1002 Protocol error", "1001 Restart", "1001 Restart"]);
 	});
 
+	it("says when the hub is of another version, and asks it only rarely", async () => {
+		const server = createServer();
+		let asked = 0;
+		server.on("upgrade", (_request, socket) => {
+			asked++;
+			socket.end("HTTP/1.1 426 Upgrade Required\r\nConnection: close\r\n\r\n");
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const { port } = server.address() as AddressInfo;
+		const states: LinkStatus[] = [];
+		const stopping = new AbortController();
+		const membership = { hub: `http://127.0.0.1:${port}`, host: "h", secret: "s" };
+		const kept = keepLink({ ...parts, membership, show: (status) => states.push(status) }, stopping.signal);
+		scripted.push({
+			stop: async () => {
+				stopping.abort();
+				await kept;
+				server.close();
+			},
+		});
+		await eventually(() => states.at(-1) === "mismatched");
+		// Any other hub would have been asked again by now.
+		await new Promise((resolve) => setTimeout(resolve, 600));
+		expect([asked, states]).toEqual([1, ["connecting", "mismatched"]]);
+	});
+
 	it("passes nothing on once it is given up here: whoever would hear it may be gone", async () => {
 		const { hub, told, stop } = await linked();
 		const machines = () => hub.send(JSON.stringify({ version: 2, type: "machines", machines: [] }));

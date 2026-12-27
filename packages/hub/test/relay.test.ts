@@ -231,8 +231,8 @@ describe("a host that", () => {
 		await host.connect();
 	});
 
-	it("speaks another protocol is refused", async () => {
-		await expect(host.connect({ protocol: "gangway.host.v9" })).rejects.toThrow("400");
+	it("is of another version is told so", async () => {
+		await expect(host.connect({ protocol: "gangway.host.v9" })).rejects.toThrow("426");
 	});
 });
 

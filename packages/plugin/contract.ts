@@ -7,9 +7,10 @@ import { gangwayPlugin } from "./plugin.ts";
 
 /**
  * How the link to the hub stands. `offline`: it is tried again by itself. `unknown`: the hub refuses this Pi's secret,
- * most likely since it was removed there. `replaced`: another Pi holds the link with the same secret.
+ * most likely since it was removed there. `mismatched`: hub and plugin are of different versions. `replaced`: another Pi
+ * holds the link with the same secret.
  */
-export const LinkStatus = oneOf("connecting", "online", "offline", "unknown", "replaced");
+export const LinkStatus = oneOf("connecting", "online", "offline", "unknown", "mismatched", "replaced");
 export type LinkStatus = Static<typeof LinkStatus>;
 
 export const ConnectionState = union([
