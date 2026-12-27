@@ -1,12 +1,13 @@
 // Asking a hub to connect this Pi. The secret is made here and the hub gets its hash, so it is never sent to us. Then
-// the hub is asked now and then whether the owner approved.
+// the hub is asked every few seconds whether the owner approved.
 
 import { createHash, randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { MY_PAIRING_PATH, PAIRINGS_PATH, PairingStarted, PairingState } from "../../protocol/index.ts";
 import { askHub, nothing } from "./hub-api.ts";
 
-const ASK_MS = 1_000;
+/** As OAuth's device flow has it by default (RFC 8628). */
+const ASK_MS = 5_000;
 
 export type Pairing = {
 	readonly hub: string;

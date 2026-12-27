@@ -199,6 +199,8 @@ them in. Turn on seat expiry.
 
 - The Pi makes the secret, so the hub never sends one, and an answer that gets lost costs nothing: the Pi asks again. A code works once, for ten minutes. Pairings wait in
   memory: after a restart of the hub the Pi asks anew.
+- **Here the Pi asks,** every five seconds, as OAuth's device flow does (RFC 8628): it has no link yet, and it lasts minutes at most. The hub's page waits for the Pi to come before
+  it shows the list, which would call it offline until then.
 - A credential works for that one host only. It can't sign in, list other people or act as the owner. It can remove its own host, which is what **Disconnect** does.
 
 ### Opening a Pi

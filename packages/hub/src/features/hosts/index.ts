@@ -72,7 +72,8 @@ export function createHosts({ settings, database, onRemoved, onChanged }: Parts)
 				method: "GET",
 				path: MY_PAIRING_PATH,
 				access: "public",
-				limit: { times: 120, perMs: 60_000 },
+				// A Pi asks twelve times. Several may be behind one address.
+				limit: { times: 60, perMs: 60_000 },
 				handle: ({ headers }) => {
 					const secret = bearerOf(headers);
 					const host = secret === undefined ? undefined : hosts.bySecret(secret);

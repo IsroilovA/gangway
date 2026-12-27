@@ -1,12 +1,17 @@
 // Connecting a Pi: enter the code it shows, see what it is, approve it. The code is in this page's address, by Pi's own
 // link or from the field.
 
+import type { OpenPi } from "@gangway/protocol";
 import { useEffect, useState } from "react";
 import { ask, wordsFor } from "../../../core/web/ask.ts";
+import { useAsked } from "../../../core/web/use-asked.ts";
 import type { Waiting } from "../contract.ts";
 import { EnterCode } from "./enter-code.tsx";
 
 export const path = "/connect";
+
+/** The Pi asks every five seconds, and then connects. One that doesn't come is offline in the list. */
+const COMES_MS = 12_000;
 
 const WORDS = {
 	no_such_code: "This code is wrong or has expired. Check it, or get a new one in Pi.",
@@ -20,17 +25,19 @@ export function Page() {
 	useEffect(() => {
 		if (code !== null) ask<Waiting>("POST", "/api/pairings/find", { code }).then(setFound, setFailed);
 	}, [code]);
+	const [isApproved, setApproved] = useState(false);
 	const approve = async () => {
 		setPending(true);
 		try {
 			await ask("POST", "/api/pairings/approve", { code: found?.code });
-			location.assign("/");
+			setApproved(true);
 		} catch (error) {
 			setFailed(error);
 			setFound(undefined);
 			setPending(false);
 		}
 	};
+	if (isApproved && found !== undefined) return <Connecting {...found} />;
 	return (
 		<main className="page narrow">
 			<a className="back" href="/">
@@ -65,6 +72,21 @@ export function Page() {
 					<EnterCode given={code ?? ""} />
 				</>
 			)}
+		</main>
+	);
+}
+
+/** Until the Pi is there, and then the list: before that, it would call the Pi offline. */
+function Connecting({ name, address }: Waiting) {
+	const { value: pis } = useAsked<readonly OpenPi[]>("/api/pis", true);
+	const isHere = pis?.some((pi) => pi.address === address && pi.online) === true;
+	useEffect(() => {
+		const timer = setTimeout(() => location.assign("/"), isHere ? 0 : COMES_MS);
+		return () => clearTimeout(timer);
+	}, [isHere]);
+	return (
+		<main className="page narrow">
+			<h1>Connecting {name}…</h1>
 		</main>
 	);
 }

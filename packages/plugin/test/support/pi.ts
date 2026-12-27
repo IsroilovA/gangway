@@ -1,6 +1,6 @@
 // Pi's own server with the plugin, in this process. It gets the plugin and the protocol alone, in a folder of their own.
 
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,6 +30,12 @@ export async function startPi(beside: readonly string[] = []): Promise<TestPi> {
 		cpSync(join(folder, "src", file), join(folder, file));
 		rmSync(join(folder, "src", file));
 	}
+	// Tests approve at once, and don't wait as people do.
+	const pairing = join(folder, "src", "connection", "pairing.ts");
+	const asksEvery = "ASK_MS = 5_000";
+	const text = readFileSync(pairing, "utf8");
+	if (!text.includes(asksEvery)) throw new Error(`${pairing} no longer says ${asksEvery}`);
+	writeFileSync(pairing, text.replace(asksEvery, "ASK_MS = 200"));
 	let server = await testServer({ plugins: [folder, TEST_MODEL_PROVIDER, ...beside] }, BACKGROUND_CONTEXT);
 	return {
 		folder,
