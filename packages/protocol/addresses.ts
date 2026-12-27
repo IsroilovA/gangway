@@ -7,8 +7,17 @@ export const SIGN_IN_ROUTE = "gangway";
 export const signInAt = (route: string): string =>
 	`/_pi-roam/sign-in/${SIGN_IN_ROUTE}/#${new URLSearchParams({ route })}`;
 
-/** Where Pi's own invite links lead. The hub answers there: people join by email. */
+/** Pi's page for its invite links, with all it needs below it. A link has its secret behind this. */
 export const INVITE_PATH = "/_pi-roam/invite/";
+
+/**
+ * Whether `path`, with its query, is Pi's invite page and nothing else: all that someone may ask for whom the Pi doesn't
+ * know. Read as Pi's own server reads it, which takes `..` and `\` for ways out of there.
+ */
+export const isInvite = (path: string): boolean =>
+	path.startsWith(INVITE_PATH) &&
+	URL.canParse(`http://pi${path}`) &&
+	new URL(`http://pi${path}`).pathname.startsWith(INVITE_PATH);
 
 /** The hub's, not Pi's: ends this browser's whole sign-in, at every Pi. Pi's own sign-out goes there. */
 export const LEAVE_PATH = "/__leave";

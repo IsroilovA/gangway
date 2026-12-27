@@ -94,7 +94,7 @@ export class PageSite implements Site {
 		if (!page.public) {
 			const entered = this.#door.enter(label, request);
 			if ("status" in entered) return entered;
-			stands = () => this.#door.stands(entered.visit);
+			stands = entered.stands;
 		}
 		if (sent.method !== "GET" && sent.method !== "HEAD") return refusal(405, "not_found");
 		const { pathname, search } = new URL(request.url ?? "/", this.#settings.hub);

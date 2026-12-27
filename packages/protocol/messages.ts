@@ -3,7 +3,7 @@
 
 import { type Checked, either, list, object, one, optional, pair, parsed, text, whole } from "./check.ts";
 import { ForwardId } from "./forwards.ts";
-import { GuestId } from "./people.ts";
+import { Email } from "./people.ts";
 import type { PI_ENV_OWNER } from "./pi-env.ts";
 
 /** The WebSocket subprotocol of a Pi's link. */
@@ -49,7 +49,11 @@ const Headers = list(pair(text({ min: 1, max: 256 }), text({ max: 64 * 1024 })),
 export type Headers = Checked<typeof Headers>;
 
 /** Who a channel is for. The hub says it, from its own sign-in, never from what a browser claims. */
-export const Principal = either(object({ kind: one("owner") }), object({ kind: one("guest"), id: GuestId }));
+export const Principal = either(
+	object({ kind: one("owner") }),
+	/** `joining`: the Pi doesn't let them in yet. They may use an invite link, and nothing else (`isInvite`). */
+	object({ kind: one("guest", "joining"), email: Email }),
+);
 export type Principal = Checked<typeof Principal>;
 
 export const RequestHead = object({

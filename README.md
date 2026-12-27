@@ -79,17 +79,23 @@ Google, and any OpenID Connect provider that says an email is verified. You can 
   application with OIDC, PKCE, and a policy that allows the login method One-time PIN. Its *Configuration endpoint* is the `DISCOVERY_URL`. Cloudflare doesn't
   say whether an email is verified, and the hub believes it anyway. So **allow only login methods that prove the email**: the PIN, and Google if you like. To
   check, open the sign-in in a private window: Cloudflare may offer only the code, and Google if you added it. Do that again when you add a method to Zero
-  Trust for something else.
+  Trust for something else. Everyone who signs in takes one of the free plan's 50 seats, strangers too, and once they are gone nobody new gets in. So turn on
+  **Zero Trust → Settings → Admin controls → Remove inactive users from seats**.
 - **Google.** In the Google Cloud console, make an OAuth client of the type *Web application*. Only `gmail.com` addresses and those of companies on Google Workspace work.
+  Then press **Publish app** under **Google Auth Platform → Audience**: until then only the test users you list there can sign in.
 
 ### Update, and go back
+
+[Back up](#back-up-and-restore) first, then:
 
 ```sh
 docker compose pull && docker compose up -d --wait
 ```
 
-Back up first. If the new version doesn't work, set `HUB_VERSION` in `.env` to the one before, and run this again. When the release notes say that `compose.yaml` changed,
-get that file again first:
+**To go back,** set `HUB_VERSION` in `.env` to the version before, and [restore the backup](#back-up-and-restore) you made with it. It can't always read what a newer one
+stored.
+
+When the release notes say that `compose.yaml` changed, get that file again before you update:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/isroilova/gangway/main/compose.yaml -o compose.yaml
@@ -135,12 +141,13 @@ Notifications don't work in there. For those, open a Pi at its own address, such
 
 ## Let others in
 
-Open **Share** of a session, a project or all of Pi, type an email at the top and choose a role. No email is sent: tell them to sign in at your hub.
+Open **Share** of a session, a project or all of Pi, press **Create link**, and send it. Whoever opens it signs in at your hub with their email, types their name, and is in.
 
+- **Whoever has the link can use it.** By itself anyone can for a day, as often as they like: under **Options** set **Uses** to **One use** for one person.
 - **Whoever may talk to an agent can do what that agent can do, on its computer and on every computer at your hub.**
-- **Settings → Global → Gangway → People** lists everyone you let in, and removes them.
-- Others in the same places see their email.
-- Pi's own invite links work only at the Pi's local address.
+- **Settings → Global → Gangway → People** lists everyone who came in, by name and email, and removes them. **A link that still works lets them in again:** revoke it
+  in **Share**.
+- If the Pi is signed in to Radius with remote access on, its links lead to Radius and not to your hub.
 
 ## Publish a page
 

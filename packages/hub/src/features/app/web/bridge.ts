@@ -7,7 +7,7 @@ const CHANNEL = "pi-host";
 const version = one(1);
 
 /** The person's choice in Pi, or what their device has. */
-const Appearance = one("system", "light", "dark");
+export const Appearance = one("system", "light", "dark");
 export type Appearance = Checked<typeof Appearance>;
 
 const Said = either(

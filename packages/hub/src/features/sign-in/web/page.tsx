@@ -7,7 +7,6 @@ import { useAsked } from "../../../core/web/use-asked.ts";
 import type { Refused, SignInOption } from "../contract.ts";
 
 const REFUSED: Readonly<Record<Refused, string>> = {
-	not_invited: "This email has no access here. Ask whoever shares their Pi with you to add it.",
 	email_not_verified: "This account can't confirm your email. Sign in another way.",
 	email_changed: "This account has a new email. Sign in with the one you used before.",
 	account_not_linked: "This account can't confirm your email. Sign in another way.",
@@ -76,9 +75,6 @@ export function Page() {
 					</button>
 				))}
 			</div>
-			{refused === "not_invited" ? (
-				<p className="soft">To use another email, you may have to sign out of the sign-in service first.</p>
-			) : null}
 			{options.value?.length === 0 ? (
 				<p className="soft">
 					Sign-in isn't set up yet. To get in, run <code>docker compose exec hub node src/owner-link.ts</code> on

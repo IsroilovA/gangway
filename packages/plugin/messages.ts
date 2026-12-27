@@ -33,23 +33,11 @@ export const messages = gangwayPlugin.messages({
 		disconnectText: "This Pi closes wherever it is open through the hub, for guests too. Here it keeps working.",
 
 		people: "People",
-		noPeople: "Add people in Share, by email.",
-		noRole: "No role",
-		add: "Add",
 		remove: "Remove",
-		removeOf: (email: string) => `Remove ${email}`,
-		removeTitle: (email: string) => `Remove ${email}?`,
-		removeText: "They are signed out of this Pi on all devices and lose their roles.",
-		badEmail: "This isn't an email address.",
-		tooManyPeople: "This list is full. Remove someone first.",
-
-		addByEmail: "Add by email",
-		role: "Role",
-		viewer: "Viewer",
-		participant: "Participant",
-		editor: "Editor",
-		admin: "Admin",
-		addHint: (hub: string) => `No email is sent: tell them to sign in at ${hub}.`,
+		removeOf: (name: string) => `Remove ${name}`,
+		removeTitle: (name: string) => `Remove ${name}?`,
+		removeText:
+			"They are signed out of this Pi on all devices and lose their roles. A link that still works lets them in again: revoke it in Share.",
 
 		pages: "Published pages",
 		pagesNote: "Agents can publish files as web pages at your hub.",

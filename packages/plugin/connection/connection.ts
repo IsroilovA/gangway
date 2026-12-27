@@ -17,17 +17,18 @@ import {
 	ThingId,
 	union,
 	until,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { Http, OneThing, PageHeadScripts, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { RelayedIdentities, SignInProviders } from "@earendil-works/pi-roam/v1/server/sign-in";
-import { approvalPath, type GuestReport, guestsPath, hostPath, NAME_MAX } from "../../protocol/index.ts";
+import { approvalPath, GUESTS_MAX, type GuestReport, guestsPath, hostPath, NAME_MAX } from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
 import { ConnectionState, ConnectRequest, GangwayConnection, type LinkStatus } from "../contract.ts";
 import { DeviceForwards } from "../forwards/device.ts";
 import { messages } from "../messages.ts";
-import { GuestList } from "../people/guest-list.ts";
-import { keepReported, type Told } from "../people/report.ts";
+import { Guests } from "../people/guests.ts";
+import { keepReported } from "../people/report.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { askHub, hubOrigin, nothing } from "./hub-api.ts";
 import { identities, ownerProvider, signInScript } from "./identity.ts";
@@ -64,6 +65,9 @@ const Stored = gangwayPlugin.document("connection", {
 	initial: () => ({ joined: null }),
 });
 
+/** How long someone who used a link waits for the hub to hear of it. */
+const REPORTED_MS = 15_000;
+
 /** How soon a vault that failed is asked again. */
 const VAULT_MS = 30_000;
 
@@ -80,7 +84,9 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const runtime = self.registry(ServerRuntime);
 		const pairing = self.writable<Pairing | "expired" | "notKept" | null>(null);
 		const link = self.writable<LinkStatus>("connecting");
-		const { guests } = self.get(GuestList, {});
+		const { guests } = self.get(Guests, {});
+		/** The emails in the last report the hub took. */
+		const told = self.writable<readonly string[]>([]);
 		const { rows: forwards } = self.get(DeviceForwards, {});
 		const mark = new Mark();
 
@@ -97,7 +103,11 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		self.contribute(Http, { relays: [mark.relay] });
 		self.contribute(
 			RelayedIdentities,
-			identities((guest) => guests.value.some(({ id }) => id === guest)),
+			identities(async (email, ctx) => {
+				const patience = withAbortSignal(AbortSignal.timeout(REPORTED_MS), ctx);
+				// Late, they go on all the same, and the hub lets them in once it knows.
+				await until(told, (emails) => emails.includes(email), patience).catch(() => {});
+			}),
 		);
 		self.contribute(SignInProviders, ownerProvider(messages.message("signedInThrough")));
 		self.contribute(
@@ -106,10 +116,8 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		);
 
 		/** What the hub should know of the people here, while it can be told. */
-		const reported = self.derive([link, guests], ([status, all]): Told | null =>
-			status !== "online"
-				? null
-				: { guests: all.filter(({ enters }) => enters).map(({ id, email }) => ({ id, email })) },
+		const reported = self.derive([link, guests], ([status, all]): string[] | null =>
+			status === "online" ? all.map(({ email }) => email) : null,
 		);
 
 		/** Keeps the secret in the vault, and with it the membership: the link follows from that. */
@@ -161,15 +169,22 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				case "link": {
 					const { hub, host } = now.joined;
+					// What another hub was told says nothing about this one.
+					told.set([]);
 					const secret = await secretOnce(now.joined, signal);
 					if (secret === undefined) return;
 					const report = (why: string) =>
 						reportWarning(`gangway: not connected to the hub: ${why}`, BACKGROUND_CONTEXT);
 					const port = () => runtime.value.listening()?.port;
 					const forwarded = (id: string) => forwards.value.find(({ forward }) => forward === id)?.port;
-					const tell = async (body: GuestReport) => {
+					const tell = async (emails: readonly string[]) => {
+						if (emails.length > GUESTS_MAX)
+							reportWarning(`gangway: the hub lets in ${GUESTS_MAX} people, and no more`, BACKGROUND_CONTEXT);
+						const body: GuestReport = { guests: emails.slice(0, GUESTS_MAX) };
 						const request = { method: "PUT", path: guestsPath(host), secret, body, answers: nothing } as const;
-						return (await askHub(hub, request, signal)).kind === "answer";
+						const took = (await askHub(hub, request, signal)).kind === "answer";
+						if (took) told.set(body.guests);
+						return took;
 					};
 					const failed = () =>
 						reportWarning("gangway: the hub didn't take the list of people", BACKGROUND_CONTEXT);

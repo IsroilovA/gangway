@@ -183,7 +183,7 @@ describe("a private page", () => {
 
 	it("not for a guest, who hears no more than of one that isn't there", async () => {
 		const page = await publish(hub, mac);
-		await mac.report({ "bob@example.com": "b0b" });
+		await mac.report(["bob@example.com"]);
 		const bob = new Browser(hub.port);
 		await signInAt(hub, bob, "one", "bob");
 		const refused = await bob.load(page.address);

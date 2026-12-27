@@ -10,8 +10,7 @@ Needs Pi Roam 1.12 or newer.
 2. Approve the code at the hub.
 3. Open the Pi from the hub's list. The menu with its name, in the title bar, leads to your other Pis.
 
-**Let someone in:** type their email at the top of **Share**, with a role, and tell them to sign in at the hub. **Global → Gangway → People** lists and removes them. Only the
-Pi's owner sees either.
+**Let someone in:** **Share → Create link**, and send it. **Global → Gangway → People** lists and removes them, for the Pi's owner alone.
 
 **Publish a page:** ask an agent. Only the owner can open it, unless you ask for a public page. **Settings → Agent tools → Published pages** switches this off.
 

@@ -1,13 +1,8 @@
-// Who gets in: the rules alone. `auth.ts` asks them at each sign-in.
+// Who may sign in: whoever proves an email. What they may open is another question, asked each time. The rules alone:
+// `auth.ts` asks them at each sign-in.
 
-import type { Provider, Settings } from "../../core/settings.ts";
+import type { Provider } from "../../core/settings.ts";
 import type { Refused } from "./contract.ts";
-
-/** Whose email is on the list right now: the owner's, and those some Pi names. */
-export const isExpected =
-	({ owner }: Pick<Settings, "owner">, isGuest: (email: string) => boolean) =>
-	(email: string): boolean =>
-		email.toLowerCase() === owner || isGuest(email);
 
 /** What a provider says about someone. */
 export type Claims = {
@@ -24,6 +19,8 @@ export type Claims = {
  */
 export function provesEmail(provider: Provider["kind"], claims: Claims): boolean {
 	const { email, email_verified: verified, hd } = claims;
+	// The Kelvin sign: the one foreign letter that is a plain one in lower case, a "k".
+	if (typeof email === "string" && email.includes("\u212a")) return false;
 	const said = verified === true || verified === "true";
 	if (provider === "cloudflare") return said || verified === undefined;
 	if (provider === "oidc") return said;
@@ -41,16 +38,11 @@ export type Arrival = {
 	readonly stored: string | undefined;
 };
 
-/** Why `arrival` may not come in, or `undefined`. `isExpected`: whether an email is on the list right now. */
-export function refusalOf(
-	arrival: Arrival,
-	owner: string,
-	isExpected: (email: string) => boolean,
-): Refused | undefined {
+/** Why `arrival` may not sign in, or `undefined`. */
+export function refusalOf(arrival: Arrival, owner: string): Refused | undefined {
 	const email = arrival.email?.toLowerCase();
-	if (arrival.by === "link") return email === owner ? undefined : "not_invited";
-	if (arrival.by === "other") return "not_invited";
+	if (arrival.by === "link") return email === owner ? undefined : "failed";
+	if (arrival.by === "other") return "failed";
 	if (email === undefined || !arrival.verified) return "email_not_verified";
-	if (!isExpected(email)) return "not_invited";
 	return arrival.stored === undefined || arrival.stored === email ? undefined : "email_changed";
 }

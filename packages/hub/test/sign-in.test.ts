@@ -22,6 +22,7 @@ beforeAll(async () => {
 		eve: { sub: "2", email: "eve@example.com", email_verified: true },
 		unverified: { sub: "3", email: OWNER, email_verified: false },
 		quiet: { sub: "4", email: OWNER },
+		kelvin: { sub: "5", email: "\u212aim@example.com", email_verified: true },
 	};
 	for (const id of ["one", "two", "cloudflare"])
 		providers[id] = await startProvider(`http://hub.localhost:${port}/api/auth/callback/${id}`, people);
@@ -86,9 +87,9 @@ describe("signing in", () => {
 	});
 
 	it.each([
-		["one", "eve", "not_invited"],
 		["one", "unverified", "account_not_linked"],
 		["one", "quiet", "account_not_linked"],
+		["one", "kelvin", "email_not_verified"],
 		["cloudflare", "unverified", "account_not_linked"],
 	])("at %s refuses %s: %s", async (id, name, error) => {
 		const before = [rows("user"), rows("account"), rows("session")];
@@ -113,7 +114,7 @@ describe("signing in", () => {
 
 	it("refuses an account whose email became another's", async () => {
 		providers.two?.people.set("owner", { sub: "1", email: "eve@example.com", email_verified: true });
-		expect((await signIn(new Browser(hub.port), "two", "owner")).url).toContain("error=not_invited");
+		expect((await signIn(new Browser(hub.port), "two", "owner")).url).toContain("error=email_changed");
 	});
 
 	it("never leads to another site", async () => {
@@ -215,37 +216,19 @@ describe("the owner's link", () => {
 	});
 
 	/** Better Auth as the hub sets it up, without the hub before it. */
-	async function alone(isExpected = () => true) {
+	async function alone() {
 		const database = new DatabaseSync(":memory:");
-		const links: string[] = [];
 		const problems: string[] = [];
 		const auth = createAuth({
 			database,
 			hub: "https://hub.example.com",
 			secret: "s".repeat(32),
 			owner: OWNER,
-			isExpected,
-			onLink: (url) => links.push(url),
 			onProblem: (line) => problems.push(line),
 		});
 		await migrate(auth);
-		return { auth, database, links, problems };
+		return { auth, database, problems };
 	}
-
-	it("lets nobody in who left the list since it was made", async () => {
-		let expected = true;
-		const { auth, database, links } = await alone(() => expected);
-		const make = () => auth.api.signInMagicLink({ body: { email: OWNER, callbackURL: "/" }, headers: new Headers() });
-		const follow = () => auth.handler(new Request(links.at(-1) ?? ""));
-		const sessions = () => database.prepare("SELECT id FROM session").all().length;
-		await make();
-		await follow();
-		expect(sessions()).toBe(1);
-		await make();
-		expected = false;
-		await follow();
-		expect(sessions()).toBe(1);
-	});
 
 	it("reports what went wrong without a stranger's words, and prints nothing by itself", async () => {
 		const { auth, database, problems } = await alone();
@@ -289,16 +272,13 @@ describe("a sign-in", () => {
 		expect((await me(browser)).status).toBe(401);
 	});
 
-	it("of someone who is no longer the owner is gone after a restart", async () => {
+	it("of someone who is no longer the owner opens nothing after a restart", async () => {
 		const other = await testHub();
 		const browser = await ownerBrowser(other);
 		Object.assign(other.settings, { owner: "new@example.com" });
 		expect((await browser.ask(`${other.settings.hub}/api/me`)).status).toBe(200);
 		await other.restart();
-		expect((await browser.ask(`${other.settings.hub}/api/me`)).status).toBe(401);
-		const database = new DatabaseSync(`${other.settings.dataFolder}/hub.sqlite`, { readOnly: true });
-		expect(database.prepare('SELECT * FROM "user"').all()).toEqual([]);
-		database.close();
+		expect(JSON.parse((await browser.ask(`${other.settings.hub}/api/me`)).body)).toMatchObject({ owner: false });
 		await other.stop();
 	});
 });

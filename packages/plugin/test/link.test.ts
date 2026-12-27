@@ -150,7 +150,7 @@ describe("a request", () => {
 		expect(headers).toMatchObject({
 			accept: "a/b",
 			"x-forwarded-host": new URL(hub.at("mac")).host,
-			"x-gangway-principal": JSON.stringify({ kind: "owner" }),
+			"x-gangway-principal": encodeURIComponent(JSON.stringify({ kind: "owner" })),
 			"x-gangway-origin": hub.at("mac"),
 		});
 		expect(headers.cookie).toBeUndefined();

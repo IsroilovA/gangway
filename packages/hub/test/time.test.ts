@@ -107,6 +107,34 @@ describe("a sign-in", () => {
 		database.close();
 	});
 
+	it("of someone no Pi lets in is gone after an hour, with their account, and nobody else's", async () => {
+		const database = new DatabaseSync(join(hub.settings.dataFolder, "hub.sqlite"));
+		const add = (name: string) => {
+			const now = new Date().toISOString();
+			database
+				.prepare(
+					'INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 1, ?, ?)',
+				)
+				.run(name, name, `${name}@example.com`, now, now);
+			database
+				.prepare(
+					"INSERT INTO session (id, token, userId, expiresAt, createdAt, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+				)
+				.run(name, name, name, new Date(Date.now() + DAY).toISOString(), now, now);
+		};
+		const left = () =>
+			database.prepare('SELECT email FROM session JOIN "user" ON "user".id = userId ORDER BY email').all();
+		for (const name of ["bob", "eve"]) add(name);
+		await host.report(["bob@example.com"]);
+		later(3_599_000);
+		hub.tidy();
+		expect(left()).toHaveLength(3);
+		later(2_000);
+		hub.tidy();
+		expect(left().map(({ email }) => email)).toEqual(["bob@example.com", "owner@example.com"]);
+		database.close();
+	});
+
 	it("by the owner's link has ten minutes to begin", async () => {
 		const link = await makeOwnerLink(hub.settings);
 		later(601_000);

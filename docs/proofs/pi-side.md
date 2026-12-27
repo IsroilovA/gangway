@@ -1,7 +1,7 @@
 # Proof: the Pi's side
 
-**A plugin can sign a relayed visitor in to Pi as the owner, on a normal page and without a second login. People it adds show in Share, get a role, sign in as themselves,
-and are out within a tenth of a second when removed.** Tried with Pi Roam 1.12.0 on macOS, on two temporary Pis behind a small proxy in the hub's place. What we do about it is
+**A plugin can sign a relayed visitor in to Pi as the owner, on a normal page and without a second login. People who come by Pi's invite links are known to it by the
+email the hub names, sign in as themselves, and are out within a tenth of a second when removed.** Tried with Pi Roam 1.12.0 on macOS, on two temporary Pis behind a small proxy in the hub's place. What we do about it is
 in [the plan](../plan.md), section 7.
 
 ## Signing in without a second login
@@ -11,7 +11,7 @@ All from `@earendil-works/pi-roam`:
 | Part | From | Does |
 |---|---|---|
 | `Http`, `relays: [{ name, verify }]` | `/v1/server` | `verify` checks the secret and answers `{ origin }`. Asked only for requests on loopback that carry a forwarded header, so `x-forwarded-host` must be set |
-| `RelayedIdentities` | `/v1/server/sign-in` | `identityOf(request)` answers `{ kind: "owner" \| "identity", provider, subject }`. `route` names the sign-in route, `leave` where a signed-out page goes |
+| `RelayedIdentities` | `/v1/server/sign-in` | `identityOf(request)` answers `{ kind: "owner" \| "identity" \| "joining", provider, subject }`. `route` names the sign-in route, `leave` where a signed-out page goes |
 | `SignInProviders` | `/v1/server/sign-in` | A title for each provider, with `routes: {}`. One for the owner, one for guests |
 | `PageHeadScripts`, `when: "signedOut"` | `/v1/server` | Sends a signed-out page to the route |
 
@@ -36,49 +36,31 @@ This doesn't replace the hub's own `Origin` check.
 
 A token someone got through the hub also works at the local port for as long as it lives: Pi ties tokens to an identity only on relayed requests. Removing the person ends it.
 
-## People from the plugin
+## People who come by an invite link
 
-`SignInFlow.syncPeople({ source: { plugin, provider, scope }, members: [{ subject, name }] }, ctx)`. It issues no sign-in and gives no role. Before someone has a role, Pi
-says "You don't have access to this Pi" (403).
+| Part | From | Does |
+|---|---|---|
+| `PublicAddresses`, `{ kind: "relay", base, joinUrl }` | `/v1/server` | Pi's links are `<joinUrl>/<id>.<secret>`, wherever they are made. `base` is where a copied address of a page starts |
+| `RelayedIdentity` of kind `joining` | `/v1/server/sign-in` | Someone who may only use a link. Pi's sign-in route refuses them. A link makes them a person with this identity |
+| `RelayedIdentitySource.joined` | `/v1/server/sign-in` | Told once a link was used by one who joins, before the page hears of it. Pi waits for as long as it takes |
+| `SignInFlow.identities.ofProvider`, through `self.liveQuery` | `/v1/server/sign-in` | Subject → person. Ours is the email |
+| `RolePersons`, `{ workspace: PI_WORKSPACE }` | `/v1/server` | Live: everyone with a role anywhere, owners included |
+| `AllPeople.removePerson` | `/v1` | An owner's, from the page. All of a person goes in one write, and their pages are out within a tenth of a second |
 
-- **Removed** (`syncPeople` without them), their WebSockets close within milliseconds, and their pages say that they have no access. Put back under the same id they are a new
-  person: roles don't return.
-- **Only the role removed**, their page stays open and signed in, to an empty Pi. Pi refuses only a *new* sign-in without a role. So the hub ends their visit.
-- **`syncPeople` removes only people it made itself.** Someone who came in by an invite link under a hub identity stays. So:
-  1. `identityOf` answers `undefined` for a subject that isn't on the plugin's own list.
-  2. After the sync, `SignInFlow.revokeIdentity({ provider, subject })` for each one taken off. It closes their pages too.
-  3. The report to the hub is made from the list, not only from identities.
-- A synced person can't be made an owner: "This person is managed by a plugin."
-- Someone may rename themselves, but the next sync puts our name back.
+- **All of the invite page is below `/_pi-roam/invite/`:** the page, its styles and fonts, and its `POST`. It is sent with `Referrer-Policy: no-referrer`, and takes the secret
+  out of the address at once.
+- **Pi's route after a sign-in opens nothing below `/_`** (`#route=`), so the hub leads to the invite page itself.
+- **An identity stays when its person is removed.** So who is in is judged by `RolePersons`, and the next link makes them someone new.
+- **Only the last role removed**, a page stays open and signed in, to an empty Pi. Pi refuses only a *new* sign-in without a role. So the hub ends their visit.
+- **Pi's window makes links that anyone can use for a day,** unless someone changes that under **Options**. By an agent's tool or `Workspace.invite` it is once, in seven days.
+- `PublicAddresses` takes one entry of each kind: the first in the order of the plugins' folders, where `gangway` is before `radius`. The other isn't told. So we leave the
+  place to Radius while that carries this computer's ports, which is while it has remote access on.
 - The provider's title shows in "Signed in with …" only if the page facet contributes `messages.translations` to `Translations`.
-
-**Who has a role:** `self.get(RolePersons, { workspace: PI_WORKSPACE }).persons` is live: the ids of everyone with a role anywhere, owners included.
-`SignInFlow.identities.ofProvider` through `self.liveQuery` gives subject → person.
-
-**Nothing may be reported before the list is read.** An empty report would throw every guest out at each update of the plugin. Until then relayed requests get "try again",
-since "no one" makes open pages forget their sign-in.
-
-## Pi's invite links
-
-Pi has no switch to turn them off. Through the hub:
-
-| Who opens one | What happens |
-|---|---|
-| Someone not signed in at the hub | They end at the hub, and the link is lost |
-| Someone on this Pi's list | They get the link's role as themselves |
-| Someone else the hub names | Refused, thanks to 1 above. Without it they would be let in, and never removed by a sync |
-
-- **So the hub has a page** for all below `/_pi-roam/invite/`, which says how people join.
-- Without a `PublicAddresses` entry a link has its secret after `#`. With `{ kind: "relay", base, joinUrl }` it is `<joinUrl>/<secret>`, **in the path, which the hub would
-  see**.
-- `PublicAddresses` takes one entry of each kind. Beside Radius's remote access, one of the two is ignored (Pi's docs, not tried).
 
 ## In Pi's pages
 
 - **A title bar item on every page:** `pageHold(self, Switcher)` (`/v1/web`) with `TitleBarItem` (`/v1/web/chrome`). For guests too, and at the local address. Not on
   signed-out and no-access pages, where no plugin runs. At 390 px it takes room from the title, so keep it small.
-- **Adding by email inside Share:** `ShareParts` with `slot: "share"` (`/v1/web/things`) draws our part at the top, with the place it is about. It calls an owners-only object of
-  ours (`host.serve(…, { admit: admitOwner })`), then Pi's own `share.setRole`.
 - **From one Pi to another in the same tab** works without a frame or a login, and Back returns.
 - Applying the plugin reloads every open page.
 

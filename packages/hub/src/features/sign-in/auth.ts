@@ -19,8 +19,6 @@ export type AuthOptions = {
 	readonly hub: string;
 	readonly secret: string;
 	readonly owner: string;
-	/** Whether this email, in lower case, is on the list right now. */
-	readonly isExpected: (email: string) => boolean;
 	/** Gets the owner's one-time link. */
 	readonly onLink?: (url: string) => void;
 	readonly onProblem: (line: string) => void;
@@ -46,7 +44,7 @@ export function createAuth(options: AuthOptions, provider?: Provider) {
 		socialProviders: provider?.kind === "google" ? { google: googleOf(provider) } : {},
 		// Never `trustedProviders`: it links emails nobody verified.
 		account: { updateAccountOnSignIn: false, accountLinking: { enabled: true, updateUserInfoOnLink: false } },
-		// The cookie cache would keep someone in who was taken off the list.
+		// The cookie cache would keep someone in whose sign-in ended.
 		session: { cookieCache: { enabled: false }, expiresIn: SESSION_SECONDS, updateAge: NOTED_SECONDS },
 		// The only way to `__Host-`: by itself Better Auth knows `__Secure-`.
 		advanced: {
@@ -69,21 +67,11 @@ export function createAuth(options: AuthOptions, provider?: Provider) {
 						stored: returning ? (stored?.email ?? "") : undefined,
 					},
 					options.owner,
-					options.isExpected,
 				);
 				return error === undefined ? undefined : { error };
 			},
 		},
 		databaseHooks: {
-			session: {
-				create: {
-					// The gate isn't asked for a returning owner's link, nor again when the list changed since.
-					before: async (session, ctx) => {
-						const user = await ctx?.context.internalAdapter.findUserById(session.userId);
-						return user && options.isExpected(user.email) ? undefined : false;
-					},
-				},
-			},
 			account: {
 				create: {
 					// The hub never asks the provider anything later, so it keeps none of its tokens.

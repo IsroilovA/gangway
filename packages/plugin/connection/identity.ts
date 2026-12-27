@@ -1,11 +1,11 @@
 // Signing in whom the hub names, without a second login: who stands behind a request of the link, and the script that
 // takes a page that lost its sign-in back to the route where Pi gives it a new one.
 
-import type { MessageData } from "@earendil-works/pi-roam/v1";
+import type { Ctx, MessageData } from "@earendil-works/pi-roam/v1";
 import type { PageHeadScript } from "@earendil-works/pi-roam/v1/server";
 import type { RelayedIdentitySource, SignInProvider } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { LEAVE_PATH, SIGN_IN_ROUTE } from "../../protocol/index.ts";
-import { GUEST } from "../people/guest-list.ts";
+import { GUEST } from "../people/guests.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { principalOf, RELAY } from "./mark.ts";
 
@@ -13,17 +13,18 @@ const OWNER = gangwayPlugin.id("owner");
 
 export const ownerProvider = (title: MessageData): SignInProvider => ({ name: OWNER, title, routes: {} });
 
-/** `isListed`: whether a guest is on this Pi's own list now. Taken off it, they are no one here, whatever the hub says. */
-export const identities = (isListed: (guest: string) => boolean): RelayedIdentitySource => ({
+/** `reported`: resolves once the hub knows that this email may enter, and so lets the page go on. */
+export const identities = (reported: (email: string, ctx: Ctx) => Promise<void>): RelayedIdentitySource => ({
 	relay: RELAY,
 	route: SIGN_IN_ROUTE,
 	leave: LEAVE_PATH,
 	identityOf: (request) => {
 		const who = principalOf(request);
-		if (who?.kind === "owner") return { kind: "owner", provider: OWNER, subject: "owner" };
-		return who !== undefined && isListed(who.id) ? { kind: "identity", provider: GUEST, subject: who.id } : undefined;
+		if (who === undefined) return undefined;
+		if (who.kind === "owner") return { kind: "owner", provider: OWNER, subject: "owner" };
+		return { kind: who.kind === "guest" ? "identity" : "joining", provider: GUEST, subject: who.email };
 	},
-	joined: async () => {},
+	joined: ({ subject }, ctx) => reported(subject, ctx),
 });
 
 /**

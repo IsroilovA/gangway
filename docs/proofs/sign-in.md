@@ -24,9 +24,8 @@ browser posts to `/sign-in/social`, and the provider's redirect address is `/api
 
 ## The gate
 
-- Who isn't on the list is refused with our own code (`?error=not_invited`), and leaves no rows.
-- **Someone taken off the list keeps their old user, account and session** until we delete them. So the list is checked on every request too.
-- Someone taken off between the gate and the making of the session is stopped only by `databaseHooks.session.create.before` (returning `false`).
+- It refuses with a code of our own (`?error=email_changed`), and leaves no rows.
+- It lets in whoever proves an email. What they may open isn't Better Auth's to say, and is asked at every request.
 
 ## The same email is one person
 
@@ -62,7 +61,7 @@ The `magicLink` plugin, called from a second process on the same database: `auth
 
 - It works once, also before the owner ever signed in, and a later provider sign-in is the same person.
 - `storeToken: "hashed"`: the default keeps it readable in the database.
-- The gate doesn't run for a returning person here. `session.create.before` covers it.
+- The gate doesn't run for a returning person here. Only the owner's link is ever made.
 - It has an instance without providers, so that it works while a provider hangs.
 - Opening the address uses it up, so a program that previews links would too. And it is a secret in an address: query strings stay out of the logs.
 

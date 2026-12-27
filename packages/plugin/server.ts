@@ -1,35 +1,31 @@
 // The plugin on the server: the connection to the hub, the thing that shows and changes it in
-// Settings, the people let in by email, the pages agents publish, the hub's machines, and the dev servers here.
+// Settings, the people who came by a link, the pages agents publish, the hub's machines, and the dev servers here.
 
 import { type Ctx, defineFacet, forbidden, type PersonId, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner, callerKey, OwnerAccess, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { Connection, serveConnection } from "./connection/connection.ts";
-import { GangwayConnection } from "./contract.ts";
+import { GangwayConnection, GangwayHub } from "./contract.ts";
 import { serveDeviceForwards } from "./forwards/device.ts";
 import { serveMachines } from "./machines/server.ts";
 import { messages } from "./messages.ts";
 import { servePages } from "./pages/server.ts";
 import { GangwayPeople } from "./people/contract.ts";
-import { GuestList, serveGuestList } from "./people/guest-list.ts";
+import { Guests, serveGuests } from "./people/guests.ts";
 
 export default defineFacet((host) => {
-	serveGuestList(host);
+	serveGuests(host);
 	serveDeviceForwards(host);
 	serveConnection(host);
 	serveMachines(host);
 	servePages(host);
+	host.serve(GangwayPeople, (_params, _principal, _admitted, self) => ({ guests: self.get(Guests, {}).guests }), {
+		admit: admitOwner,
+	});
 	host.serve(
-		GangwayPeople,
-		(_params, _principal, _admitted, self) => {
-			const list = self.get(GuestList, {});
-			const { stands } = self.get(Connection, {});
-			return {
-				guests: list.guests,
-				hub: self.derive([stands], ([now]) => (now.kind === "connected" ? now.hub : null)),
-				add: (args, ctx) => list.add(args, ctx),
-				remove: (args, ctx) => list.remove(args, ctx),
-			};
-		},
+		GangwayHub,
+		(_params, _principal, _admitted, self) => ({
+			hub: self.derive([self.get(Connection, {}).stands], ([now]) => (now.kind === "connected" ? now.hub : null)),
+		}),
 		{ admit: admitOwner },
 	);
 	thingServer(host, GangwayConnection, {

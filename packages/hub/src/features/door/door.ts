@@ -20,10 +20,10 @@ import type { Settings } from "../../core/settings.ts";
 import type { SignIn } from "../sign-in/index.ts";
 import { noSuchPage, oldLinkPage } from "./pages.ts";
 import { Tickets } from "./tickets.ts";
-import { type Visit, Visits } from "./visits.ts";
+import { Visits } from "./visits.ts";
 
-/** Someone with a visit that stands. */
-export type Visitor = { readonly person: Person; readonly visit: Visit };
+/** Someone whose visit stands. `stands`: whether it still does, for what they asked for with it. */
+export type Visitor = { readonly person: Person; readonly stands: () => boolean };
 
 type Parts = {
 	readonly settings: Settings;
@@ -67,18 +67,18 @@ export class Door {
 
 	/** Who a request at `label` comes from, if their visit stands. That a browser asks for something keeps its sign-in. */
 	visitor(label: string, request: IncomingMessage): Visitor | undefined {
-		const place = this.#place(label);
 		const given = cookieIn(request.headers.cookie, VISIT);
-		const visit = place === undefined || given === undefined ? undefined : this.#visits.at(label, given);
-		const person = visit === undefined ? undefined : this.#signIn.standing(visit.session);
-		if (visit === undefined || person === undefined || place?.mayOpen(person) !== true) return undefined;
-		this.#signIn.keep(visit.session);
-		return { person, visit };
-	}
-
-	stands({ label, session }: Visit): boolean {
-		const person = this.#signIn.standing(session);
-		return person !== undefined && this.#place(label)?.mayOpen(person) === true;
+		const visit = given === undefined ? undefined : this.#visits.at(label, given);
+		if (visit === undefined) return undefined;
+		const { session } = visit;
+		const standing = (): Person | undefined => {
+			const person = this.#signIn.standing(session);
+			return person && this.#place(label)?.mayOpen(person, request.url ?? "/") ? person : undefined;
+		};
+		const person = standing();
+		if (person === undefined) return undefined;
+		this.#signIn.keep(session);
+		return { person, stands: () => standing() !== undefined };
 	}
 
 	/** What it adds to the hub. */
@@ -98,9 +98,9 @@ export class Door {
 			const label = query.get("at") ?? "";
 			const place = this.#place(label);
 			const state = query.get("state") ?? "";
-			if (place?.mayOpen(person) !== true || !/^[0-9a-f]{64}$/.test(state)) return noSuchPage(this.#settings.hub);
 			const address = addressOf(this.#settings, label);
 			const to = pathAt(address, query.get("to"));
+			if (!place?.mayOpen(person, to) || !/^[0-9a-f]{64}$/.test(state)) return noSuchPage(this.#settings.hub);
 			const ticket = this.#tickets.give({ label, session: person.session, stateHash: state, to }, Date.now());
 			return redirect(`${address}${TICKET_PATH}?${new URLSearchParams({ ticket })}`);
 		},

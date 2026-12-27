@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePort } from "../scripts/local/free-port.ts";
 import { type Stack, startStack } from "../scripts/local/stack.ts";
 import { startApp, startBrowser } from "./support/browser.ts";
-import { arrived, connectPi, prove, signIn } from "./support/person.ts";
+import { arrived, connectPi, signIn } from "./support/person.ts";
 
 let stack: Stack;
 let browser: Browser;
@@ -440,6 +440,8 @@ describe("a page an agent publishes", () => {
 		const said = await ask("publish a public page");
 		await stranger.goto(/http:\/\/page--\w+\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said);
 		await stranger.getByText("First edition").waitFor();
+		// It would show by itself, seconds later.
+		await list.reload();
 		await list.getByRole("button", { name: "More for A trip to the sea" }).click();
 		await list.getByRole("button", { name: "Delete" }).click();
 		await list.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
@@ -465,36 +467,36 @@ describe("it comes back by itself, with the open page,", () => {
 	});
 });
 
-describe("a guest by email", () => {
+describe("a guest by one of Pi's invite links", () => {
 	/** One person with two browsers that share nothing: at a desk, and with a phone. */
 	let desk: Page;
 	let phone: Page;
 	const email = "guest@example.com";
-	const isOut = (page: Page) => page.waitForURL(`${stack.hub}/sign-in**`, { timeout: 5_000 });
+	/** The open page says so by itself. */
+	const isOut = (page: Page) => page.getByText("Nothing here").waitFor({ timeout: 5_000 });
 	const session = (page: Page) => page.getByRole("link", { name: "hello from away" });
 	const says = async (page: Page, text: string) => {
 		await page.getByRole("textbox", { name: "Message" }).click();
 		await page.keyboard.type(text);
 		await page.keyboard.press("Enter");
 	};
-	const openShare = async () => {
-		await away.locator("[data-coding-here]").click();
-		await away.locator("[data-gangway-share-email]").waitFor();
+	const seesChat = (page: Page) => page.getByText("You said: hello from away").first().waitFor();
+	/** A link to the open session in `page`, for one person, as Pi's Share makes it. */
+	const makeLink = async (page: Page): Promise<string> => {
+		await page.locator("[data-coding-here]").click();
+		await page.locator("[data-things-invite-open]").click();
+		await page.locator("[data-things-invite-options]").click();
+		await page.getByRole("combobox", { name: "Uses" }).click();
+		await page.getByRole("option", { name: "One use" }).click();
+		await page.locator("[data-things-invite-go]").click();
+		const link = await page.locator("[data-things-invite-url]").inputValue();
+		await page.reload();
+		await page.locator("[data-coding-here]").waitFor();
+		return link;
 	};
-	const closeShare = () => away.keyboard.press("Escape");
-	const share = async () => {
-		await openShare();
-		await away.locator("[data-gangway-share-email]").fill(email);
-		await away.locator("[data-gangway-share-add]").click();
-		await away.getByRole("dialog").getByRole("button", { name: email }).waitFor();
-		await closeShare();
-	};
-	const comeIn = async (page: Page) => {
-		await page.goto(stack.hub);
-		await signIn(page, "guest");
-		await page.getByRole("link", { name: /Test Pi/ }).click();
-		await arrived(page, PI());
-		await page.goto(`${PI()}/?app=pi.coding.app`);
+	const join = async (page: Page, name: string) => {
+		await page.getByRole("textbox", { name: "Your name" }).fill(name);
+		await page.getByRole("button", { name: "Join" }).click();
 	};
 
 	beforeAll(async () => {
@@ -502,23 +504,66 @@ describe("a guest by email", () => {
 		phone = await (await browser.newContext({ viewport: { width: 390, height: 800 } })).newPage();
 	});
 
-	it("gets a role in Share, and finds what was shared on both devices, as one person", async () => {
+	it("follows it, signs in, gives their name, and is in; on another device they are the same person", async () => {
 		// Another session, which stays the owner's.
 		const other = await away.context().newPage();
 		await other.goto(`${PI()}/?app=pi.coding.app`);
 		await other.getByRole("button", { name: "New", exact: true }).click();
 		await chat(other, "only mine");
 		await other.close();
-		await share();
-		for (const page of [desk, phone]) {
-			await comeIn(page);
-			await page.getByText("You said: hello from away").first().waitFor();
-		}
+		// Made at this computer, where the page is at another address than the link's.
+		const local = await home.context().newPage();
+		await local.goto(new URL(new URL(away.url()).pathname, home.url()).href);
+		const link = await makeLink(local);
+		await local.close();
+		expect(link).toMatch(new RegExp(`^${PI()}/_pi-roam/invite/`));
+
+		await desk.goto(link);
+		await signIn(desk, "guest");
+		await join(desk, "Bob");
+		await seesChat(desk);
+		await phone.goto(stack.hub);
+		await signIn(phone, "guest");
+		await phone.getByRole("link", { name: /Test Pi/ }).click();
+		await arrived(phone, PI());
+		await phone.goto(`${PI()}/?app=pi.coding.app`);
+		await seesChat(phone);
 		await says(desk, "hi from the desk");
 		await phone.getByText("hi from the desk").waitFor();
 		await away.getByText("hi from the desk").waitFor();
 		await session(desk).waitFor();
 		expect(await desk.getByText("only mine").count()).toBe(0);
+		await home.locator(`[data-gangway-guest="${email}"]`).getByText("Bob").waitFor();
+
+		// It was for one.
+		const stranger = await (await browser.newContext()).newPage();
+		await stranger.goto(link);
+		await signIn(stranger, "stranger");
+		await stranger.getByText("This link is used up").waitFor();
+		await stranger.goto(stack.hub);
+		await stranger.getByText("No Pi is shared with this email yet.").waitFor();
+		await stranger.goto(PI());
+		await stranger.getByText("Nothing here").waitFor();
+		await stranger.close();
+	});
+
+	it("is the same person in the hub's app, where a link opens too, and a stranger sees no frame", async () => {
+		const app = await startApp(`${stack.hub}/app`);
+		await signIn(app, "guest");
+		await app.getByRole("link", { name: /Test Pi/ }).tap();
+		const pi = app.frameLocator("iframe");
+		await pi.locator("[data-gangway-switcher]").waitFor();
+		await app.frames()[1]?.evaluate(() => location.assign("/?app=pi.coding.app"));
+		await pi.getByText("hi from the desk").waitFor();
+		await app.frames()[1]?.evaluate(() => location.assign("/_pi-roam/invite/some.secret"));
+		await pi.getByText("This link is used up").waitFor();
+		await app.context().close();
+
+		const other = await startApp(`${stack.hub}/app`);
+		await signIn(other, "stranger");
+		await other.getByText("No Pi is shared with this email yet.").waitFor();
+		expect(other.frames().length).toBe(1);
+		await other.context().close();
 	});
 
 	it("has nothing of the owner's: not at the hub, and not in Pi", async () => {
@@ -549,37 +594,28 @@ describe("a guest by email", () => {
 		await desk.keyboard.press("Escape");
 	});
 
-	it("is out at once with their last role, and not let in for still being on the list", async () => {
-		await openShare();
-		await away.getByRole("dialog").getByRole("button", { name: email }).click();
+	it("is out at once with their last role, and in again as themself with another link", async () => {
+		await away.locator("[data-coding-here]").click();
+		await away.getByRole("dialog").getByRole("button", { name: "Bob" }).click();
 		await away.getByText("Remove from here").click();
 		await Promise.all([isOut(desk), isOut(phone)]);
-		await home.locator(`[data-gangway-guest="${email}"]`).getByText("No role").waitFor();
-		await prove(desk, "guest");
-		await desk.getByText("This email has no access here").waitFor();
+		await home.locator(`[data-gangway-guest="${email}"]`).waitFor({ state: "detached" });
 		await away.keyboard.press("Escape");
 		await away.reload();
+		// Nobody asks for a name: Pi knows them.
+		await desk.goto(await makeLink(away));
+		await seesChat(desk);
+		await phone.goto(`${PI()}/?app=pi.coding.app`);
+		await seesChat(phone);
 	});
 
-	it("is out at once on both devices when their email is removed, and for good", async () => {
-		await share();
-		for (const page of [desk, phone]) {
-			await comeIn(page);
-			await page.getByText("You said: hello from away").first().waitFor();
-		}
-		await home.getByRole("button", { name: `Remove ${email}` }).click();
+	it("is out at once on both devices when they are removed, and for good", async () => {
+		await home.getByRole("button", { name: "Remove Bob" }).click();
 		await home.locator("[data-gangway-remove-confirm]").getByRole("button", { name: "Remove" }).click();
 		await Promise.all([isOut(desk), isOut(phone)]);
 		await home.locator(`[data-gangway-guest="${email}"]`).waitFor({ state: "detached" });
 		await desk.goto(PI());
 		await isOut(desk);
-		await prove(desk, "guest");
-		await desk.getByText("This email has no access here").waitFor();
-	});
-
-	it("is told to ask for their email to be added when they come by one of Pi's invite links", async () => {
-		await phone.goto(`${PI()}/_pi-roam/invite/#some.secret`);
-		await phone.getByText("Invite links don't work here").waitFor();
 	});
 });
 

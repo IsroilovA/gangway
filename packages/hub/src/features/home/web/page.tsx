@@ -52,7 +52,9 @@ export function Page({ me }: { readonly me: Me }) {
 					<h2>Connect your first Pi</h2>
 					<EnterCode />
 				</section>
-			) : null}
+			) : (
+				<p>No Pi is shared with this email yet.</p>
+			)}
 		</>
 	);
 }

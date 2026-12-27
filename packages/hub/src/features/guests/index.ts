@@ -1,5 +1,5 @@
-// Guests: a Pi says whom it lets in besides the owner. The hub asks this at every sign-in and every opening, and has no
-// say in it: no list to edit, no roles.
+// Guests: a Pi says whom it lets in besides the owner. The hub asks this at every opening, and has no say
+// in it: no list to edit, no roles.
 
 import { GuestReport, guestsPath } from "@gangway/protocol";
 import { done } from "../../core/answer.ts";

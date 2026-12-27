@@ -9,17 +9,20 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import { createServer, type Server } from "node:tls";
 import { type PageInfo, parseHubMessage } from "@gangway/protocol";
-import type { Browser, Page } from "playwright-core";
+import type { Browser, Frame, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { makeOwnerLink } from "../packages/hub/src/features/sign-in/owner-link.ts";
-import { connectHost, ownerBrowser, type TestHub, testHub } from "../packages/hub/test/support/hub.ts";
+import { connectHost, ownerBrowser, providerEnv, type TestHub, testHub } from "../packages/hub/test/support/hub.ts";
 import type { ScriptedHost } from "../packages/hub/test/support/scripted-host.ts";
 import { publish } from "../packages/hub/test/support/upload.ts";
 import { freePort } from "../scripts/local/free-port.ts";
+import { type LocalProvider, startProvider } from "../scripts/local/provider.ts";
 import { startBrowser } from "./support/browser.ts";
 
 let hub: TestHub;
 let front: Server;
+let provider: LocalProvider;
+let vps: ScriptedHost;
 let browser: Browser;
 /** The owner, signed in and at both Pis. */
 let page: Page;
@@ -89,16 +92,22 @@ beforeAll(async () => {
 	rmSync(folder, { recursive: true });
 	await new Promise<void>((resolve) => front.listen(port, "127.0.0.1", resolve));
 
+	provider = await startProvider(`https://hub.example.com:${port}/api/auth/callback/one`, {
+		guest: { sub: "1", email: GUEST, email_verified: true },
+	});
 	hub = await testHub({
 		HUB_URL: `https://hub.example.com:${port}`,
 		PI_DOMAIN: "example.com",
 		LISTEN: `127.0.0.1:${listen}`,
+		SIGN_IN: "one",
+		...providerEnv("one", provider.discoveryUrl),
 	});
 	const owner = await ownerBrowser(hub);
 	reached = [];
 	for (const name of ["mac", "vps"]) {
 		const host = await connectHost(hub, owner, name);
 		await host.connect();
+		if (name === "vps") vps = host;
 		answers(host, name, name === "mac" ? reached : []);
 	}
 
@@ -114,6 +123,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await browser?.close();
 	await hub?.stop();
+	provider?.stop();
 	front?.close();
 });
 
@@ -156,10 +166,12 @@ async function attack(from: Page, origin: string): Promise<void> {
 	}, origin);
 }
 
+const GUEST = "guest@example.com";
+const LINK = "/_pi-roam/invite/some.secret";
 const mac = (path: string) => hub.at("mac") + path;
 
 /** What a frame in `from` shows of `url`. */
-async function framedIn(from: Page, url: string): Promise<string> {
+async function framedIn(from: Page | Frame, url: string): Promise<string> {
 	const frame = await from.evaluateHandle(async (url) => {
 		const frame = document.createElement("iframe");
 		const loaded = new Promise((resolve) => {
@@ -445,13 +457,28 @@ describe("the hub's frame", () => {
 		await app.goto(`${hub.settings.hub}/app`);
 	});
 
-	it("is left for the hub's own page, on top, once someone is signed out", async () => {
-		await app.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
-		await app.evaluate((url) => {
+	it("shows someone who joins the invite page, which no other Pi can, though it may lead there", async () => {
+		await vps.report([GUEST]);
+		const guest = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+		await guest.goto(hub.settings.hub);
+		await guest.locator("input[name=login]").fill("guest");
+		await guest.locator("input[name=password]").fill("x");
+		await guest.locator("button[type=submit]").click();
+		await guest.waitForURL(`${hub.settings.hub}/`);
+		await guest.goto(`${hub.settings.hub}/app`);
+		await guest.evaluate((url) => {
 			const frame = document.createElement("iframe");
 			frame.src = url;
 			document.body.append(frame);
-		}, hub.at("mac"));
-		await app.waitForURL(`${hub.settings.hub}/sign-in?next=%2Fapp`);
+		}, hub.at("vps"));
+		await guest.frameLocator("iframe").getByText("the page of vps").waitFor();
+		const hostile = guest.frames()[1] as Frame;
+		reached.length = 0;
+		expect(await framedIn(hostile, mac(LINK))).not.toContain("the page of mac");
+		await hostile.evaluate((url) => location.assign(url), mac(LINK));
+		await guest.frameLocator("iframe").getByText("the page of mac").waitFor();
+		// The page loaded, which the browser didn't show in the Pi's own frame, and nobody pressed anything there.
+		expect(reached).toEqual([`GET ${LINK}`, `GET ${LINK}`]);
+		await guest.context().close();
 	});
 });

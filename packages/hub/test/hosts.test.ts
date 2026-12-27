@@ -212,14 +212,14 @@ describe("rule 4: no page asks at another's address", () => {
 });
 
 describe("rule 10: when the hub can't tell, the answer is no", () => {
-	it("for someone who isn't on the list any more, at each request", async () => {
+	it("for someone who isn't the owner any more, at each request", async () => {
 		const browser = await ownerBrowser(hub);
 		await visit(browser, "mac");
 		const database = new DatabaseSync(`${hub.settings.dataFolder}/hub.sqlite`);
 		const rename = (from: string, to: string) =>
 			database.prepare('UPDATE "user" SET email = ? WHERE email = ?').run(to, from);
 		rename(OWNER, "former@example.com");
-		expect((await browser.ask(url("/api/me"))).status).toBe(401);
+		expect(JSON.parse((await browser.ask(url("/api/me"))).body)).toMatchObject({ owner: false });
 		expect((await browser.ask(`${hub.at("mac")}/x`)).status).toBe(401);
 		rename("former@example.com", OWNER);
 		database.close();

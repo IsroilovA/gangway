@@ -281,7 +281,7 @@ describe("a computer's credential", () => {
 		expect((await form("/v1/oauth/token", { grant_type: "refresh_token", refresh_token: mac.secret })).status).toBe(
 			400,
 		);
-		expect(await mac.report({})).toBe(204);
+		expect(await mac.report(["bob@example.com"])).toBe(204);
 		const ended = closed(computer.link);
 		expect((await form("/v1/oauth/revoke", { token: computer.secret })).status).toBe(200);
 		expect(await ended).toBe(1008);
@@ -294,7 +294,7 @@ describe("a computer's credential", () => {
 		const anyone = new Browser(hub.port);
 		for (const path of [machinesPath(computer.id), machinesPath(mac.id), pagesPath(computer.id)])
 			expect((await anyone.ask(url(path), { headers: as })).status, path).toBe(403);
-		expect(await computer.report({ "bob@example.com": id() })).toBe(403);
+		expect(await computer.report(["bob@example.com"])).toBe(403);
 		expect(
 			(await anyone.ask(url(guestsPath(mac.id)), { ...post({ guests: [] }), method: "PUT", headers: as })).status,
 		).toBe(403);
@@ -367,7 +367,7 @@ describe("a Pi's way to a computer", () => {
 
 describe("a guest", () => {
 	it("rule 10: never sees a computer, nor opens anything of it", async () => {
-		await mac.report({ "bob@example.com": "7" });
+		await mac.report(["bob@example.com"]);
 		const bob = new Browser(hub.port);
 		await signInAt(hub, bob, "one", "bob");
 		for (const path of ["/api/computers", "/api/me"]) {

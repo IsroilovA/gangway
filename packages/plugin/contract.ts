@@ -1,7 +1,7 @@
 // The connection as Settings shows it: one thing in Global, seeded. Only people may manage it, and only an owner may
 // change it (`server.ts`): agents get no tick, and so no tool.
 
-import { lit, method, obj, oneOf, type Static, str, union } from "@earendil-works/pi-roam/v1";
+import { lit, method, nul, obj, oneOf, Server, type Static, str, union } from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { gangwayPlugin } from "./plugin.ts";
 
@@ -49,4 +49,13 @@ export const GangwayConnection = gangwayPlugin.thing("connection", {
 			gives: ["connection", "device", "connect", "cancel", "disconnect"],
 		},
 	},
+});
+
+/** The hub this Pi is connected to, for the switcher. Only owners hold it: others may not be known there. */
+export const GangwayHub = gangwayPlugin.remote("hub", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { hub: union([str(), nul()]) },
 });

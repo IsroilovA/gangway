@@ -1,4 +1,4 @@
-// Sign-in: who is this? Better Auth talks to the providers and keeps the sign-ins, the gate decides who gets in.
+// Sign-in: who is this? Better Auth talks to the providers and keeps the sign-ins, the gate asks for a proven email.
 // Of Better Auth's paths only those named here are let through, each with our own body or none.
 
 import type { IncomingHttpHeaders } from "node:http";
@@ -17,19 +17,16 @@ import type { Settings } from "../../core/settings.ts";
 import { Accounts } from "./accounts.ts";
 import { AUTH_PATH, createAuth } from "./auth.ts";
 import { refusedPage, type SignInOption } from "./contract.ts";
-import { isExpected } from "./gate.ts";
 import { migrate } from "./migrate.ts";
 import { Providers } from "./providers.ts";
 
 export type SignIn = {
 	readonly feature: Feature;
 	readonly person: Identify["person"];
-	/** Who is signed in as `session` now: nobody once that sign-in ended or they were taken off the list. Only asks. */
+	/** Who is signed in as `session` now: nobody once that sign-in ended. Only asks. */
 	readonly standing: (session: string) => Person | undefined;
 	/** A browser used this sign-in: its time starts anew. */
 	readonly keep: (session: string) => void;
-	/** The list may have changed: whoever isn't on it any more is signed out, and what they have open closes. */
-	readonly recheck: () => void;
 	/** Ends this sign-in, and closes all that is open with it. */
 	readonly signOut: (session: string) => void;
 };
@@ -52,26 +49,18 @@ const SESSION_COOKIE = "hub.session_token";
 const TRIES = { times: 20, perMs: 60_000 };
 
 export function createSignIn({ settings, database, log, isGuest, onEnded }: Parts): SignIn {
-	const expected = isExpected(settings, isGuest);
 	const options = {
 		database: database.raw,
 		hub: settings.hub,
 		secret: settings.secret,
 		owner: settings.owner,
-		isExpected: expected,
 		onProblem: (line: string) => log.info(`sign-in: ${line}`),
 	};
 	const auth = createAuth(options);
 	const accounts = new Accounts(database);
 	const providers = new Providers(settings.providers, (provider) => createAuth(options, provider));
 
-	const recheck = () => {
-		accounts.keepOnly(expected);
-		onEnded();
-	};
-
-	const personOf = (email: string, session: string): Person | undefined =>
-		expected(email) ? { email, owner: email === settings.owner, session } : undefined;
+	const personOf = (email: string, session: string): Person => ({ email, owner: email === settings.owner, session });
 
 	/** A request to Better Auth with only what it needs of the browser's: its cookies. */
 	const asked = (path: string, headers: IncomingHttpHeaders, body?: unknown): Request =>
@@ -143,10 +132,10 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 				headers: new Headers({ cookie: headers.cookie }),
 				query: { disableCookieCache: true },
 			});
-			const person = found === null ? undefined : personOf(found.user.email, found.session.id);
-			if (person === undefined) return undefined;
+			if (found === null) return undefined;
 			// Better Auth's own would end after 30 days, also for someone who is at their Pis every day.
 			const value = cookieIn(headers.cookie, SESSION_COOKIE) ?? "";
+			const person = personOf(found.user.email, found.session.id);
 			return { person, cookies: [cookie(SESSION_COOKIE, value, KEPT_SECONDS)] };
 		},
 		standing: (session) => {
@@ -154,19 +143,17 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 			return email === undefined ? undefined : personOf(email, session);
 		},
 		keep: (session) => accounts.keep(session, Date.now()),
-		recheck,
 		signOut: (session) => {
 			accounts.end(session);
 			onEnded();
 		},
 		feature: {
 			pages: [{ path: "/sign-in", access: "public", skip: { limit: TRIES, to: straightOn } }],
-			start: async () => {
-				await migrate(auth);
-				// Another owner in the settings.
-				recheck();
+			start: () => migrate(auth),
+			tidy: (now) => {
+				accounts.forget(now);
+				accounts.forgetStrangers(now, (email) => email === settings.owner || isGuest(email));
 			},
-			tidy: (now) => accounts.forget(now),
 			routes: [
 				route({
 					method: "GET",

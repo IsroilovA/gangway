@@ -8,6 +8,7 @@ import {
 	encodeEnd,
 	GUESTS_MAX,
 	GuestReport,
+	isInvite,
 	openedChannel,
 	parsed,
 	parseHostMessage,
@@ -68,12 +69,19 @@ describe("the hub's control message", () => {
 		expect(parseHubMessage(JSON.stringify(open))).toEqual(open);
 	});
 
-	it("opens nothing for no one, a guest without a name, or someone of a kind we don't know", () => {
+	it("opens nothing for no one, a guest without an email, or someone of a kind we don't know", () => {
 		const by = (principal?: object) => parseHubMessage(JSON.stringify({ ...open, principal }));
-		expect(by({ kind: "guest", id })).toEqual({ ...open, principal: { kind: "guest", id } });
-		for (const none of [undefined, { kind: "guest" }, { kind: "guest", id: "" }, { kind: "guest", id: "a b" }])
+		const email = "guest@example.com";
+		for (const kind of ["guest", "joining"])
+			expect(by({ kind, email })).toEqual({ ...open, principal: { kind, email } });
+		for (const none of [
+			undefined,
+			{ kind: "guest" },
+			{ kind: "guest", email: "" },
+			{ kind: "joining", email: "a b" },
+		])
 			expect(by(none)).toBeUndefined();
-		expect(by({ kind: "admin", id })).toBeUndefined();
+		expect(by({ kind: "admin", email })).toBeUndefined();
 	});
 
 	it("can be refused by its channel, also by a host that is too old to understand it", () => {
@@ -90,8 +98,8 @@ describe("the hub's control message", () => {
 });
 
 describe("a report of guests", () => {
-	const guest = { email: "guest@example.com", id };
-	it("is a list of emails, each with this host's name for them", () => {
+	const guest = "guest@example.com";
+	it("is a list of emails", () => {
 		expect(GuestReport({ guests: [] })).toBe(true);
 		expect(GuestReport({ guests: [guest] })).toBe(true);
 		expect(GuestReport({ guests: Array(GUESTS_MAX).fill(guest) })).toBe(true);
@@ -109,8 +117,29 @@ describe("a report of guests", () => {
 			"a@example.com\u200b",
 			"a@@example.com",
 		])
-			expect(GuestReport({ guests: [{ ...guest, email }] })).toBe(false);
+			expect(GuestReport({ guests: [email] })).toBe(false);
 	});
+});
+
+describe("Pi's invite page, all that someone who joins may ask for,", () => {
+	it.each([
+		["/_pi-roam/invite/", true],
+		["/_pi-roam/invite/0199.s3cret", true],
+		["/_pi-roam/invite/fonts/elanor/niphra-sans.css?v=1", true],
+		["/_pi-roam/invite", false],
+		["/_pi-roam/invited/", false],
+		["/_p4/invite/", false],
+		["/", false],
+		["/_pi-roam/sign-in/gangway/", false],
+		["/_pi-roam/invite/../sign-in/gangway/", false],
+		["/_pi-roam/invite/..", false],
+		["/_pi-roam/invite/%2e%2E/sign-in/gangway/", false],
+		["/_pi-roam/invite/x/.%2e/../ws", false],
+		["/_pi-roam/invite/..\\sign-in\\gangway\\", false],
+		["//pi/_pi-roam/invite/", false],
+		["/x/../_pi-roam/invite/", false],
+		["/?/_pi-roam/invite/", false],
+	])("%s: %s", (path, is) => expect(isInvite(path)).toBe(is));
 });
 
 describe("a frame", () => {

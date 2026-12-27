@@ -37,7 +37,7 @@ export function createForwards({ settings, hosts, relay, door }: Parts): Feature
 		found && { mayOpen: ({ owner }) => owner, arriveAt: (to) => to };
 
 	const carried = (
-		{ visit, person }: Visitor,
+		{ stands, person }: Visitor,
 		{ forward }: Forward,
 		origin: string,
 		request: IncomingMessage,
@@ -52,7 +52,7 @@ export function createForwards({ settings, hosts, relay, door }: Parts): Feature
 				headers: requestHeaders(request.rawHeaders, "program"),
 			},
 		},
-		holder: { who: person.email, stands: () => door.stands(visit) },
+		holder: { who: person.email, stands },
 	});
 
 	return {

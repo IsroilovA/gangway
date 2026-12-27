@@ -1,6 +1,7 @@
 // The rules alone, each with every case. What asks them is tested with a running hub in the files beside this one.
 
 import type { IncomingHttpHeaders } from "node:http";
+import { INVITE_PATH } from "@gangway/protocol";
 import { describe, expect, it } from "vitest";
 import { type Access, judge, type Person } from "../src/core/access.ts";
 import { Attempts } from "../src/core/attempts.ts";
@@ -15,7 +16,7 @@ import { labelFor } from "../src/features/hosts/labels.ts";
 import { PAIRING_MS, Pairings } from "../src/features/hosts/pairings.ts";
 import { findFile, partOf, typeOf } from "../src/features/pages/rules.ts";
 import { answerHeaders, requestHeaders } from "../src/features/relay/headers.ts";
-import { isExpected, provesEmail, refusalOf } from "../src/features/sign-in/gate.ts";
+import { provesEmail, refusalOf } from "../src/features/sign-in/gate.ts";
 import { mayOpen } from "../src/features/visits/rules.ts";
 
 const owner: Person = { email: "owner@example.com", owner: true, session: "s" };
@@ -224,27 +225,23 @@ describe("rule 10: who may open a host", () => {
 	const mac: Host = { id: "1", kind: "pi", name: "Mac", label: "mac" };
 	const vm: Host = { ...mac, kind: "machine" };
 	const asOwner = { kind: "owner" };
-	const asGuest = { kind: "guest", id: "7" };
+	const asGuest = { kind: "guest", email: guest.email };
+	const asJoining = { kind: "joining", email: guest.email };
 	const no = undefined;
+	const link = `${INVITE_PATH}id.secret`;
 	it.each([
-		["the owner", owner, mac, undefined, asOwner],
-		["the owner, also when the host names them as a guest", owner, mac, "7", asOwner],
-		["a guest it names, as that guest and never as the owner", guest, mac, "7", asGuest],
-		["no guest it doesn't name", guest, mac, undefined, no],
-		["nobody a machine, which has no page: not its owner", owner, vm, undefined, no],
-	])("%s", (_who, person, host, named, verdict) => {
-		expect(mayOpen(person, host, named)).toEqual(verdict);
+		["the owner", owner, mac, false, "/", asOwner],
+		["the owner, also when the host names them as a guest", owner, mac, true, "/", asOwner],
+		["the owner, also with a link", owner, mac, false, link, asOwner],
+		["a guest it names, as that guest and never as the owner", guest, mac, true, "/", asGuest],
+		["a guest it names, as that guest also with a link", guest, mac, true, link, asGuest],
+		["no guest it doesn't name", guest, mac, false, "/", no],
+		["whom it doesn't name, with a link, to join and nothing more", guest, mac, false, link, asJoining],
+		["nobody a machine, which has no page: not its owner", owner, vm, false, "/", no],
+		["nobody a machine by a link", guest, vm, false, link, no],
+	])("%s", (_who, person, host, isGuest, path, verdict) => {
+		expect(mayOpen(person, host, isGuest, path)).toEqual(verdict);
 	});
-});
-
-describe("who is on the list", () => {
-	const listed = isExpected({ owner: "owner@example.com" }, (email) => email === "guest@example.com");
-	it.each([
-		["owner@example.com", true],
-		["OWNER@example.com", true],
-		["guest@example.com", true],
-		["eve@example.com", false],
-	])("%s: %s", (email, is) => expect(listed(email)).toBe(is));
 });
 
 describe("the gate", () => {
@@ -252,10 +249,9 @@ describe("the gate", () => {
 		refusalOf(
 			{ by: "provider", email: "Owner@example.com", verified: true, stored: undefined, ...arrival },
 			"owner@example.com",
-			(email) => ["owner@example.com", "guest@example.com"].includes(email),
 		);
 
-	it("lets in whoever is on the list and proved it", () => {
+	it("lets in whoever proved an email", () => {
 		expect(come({})).toBeUndefined();
 		expect(come({ email: "guest@example.com", stored: "guest@example.com" })).toBeUndefined();
 	});
@@ -263,15 +259,14 @@ describe("the gate", () => {
 	it("refuses everyone else, and says why", () => {
 		expect(come({ verified: false })).toBe("email_not_verified");
 		expect(come({ email: undefined })).toBe("email_not_verified");
-		expect(come({ email: "eve@example.com" })).toBe("not_invited");
 		expect(come({ email: "guest@example.com", stored: "owner@example.com" })).toBe("email_changed");
 		expect(come({ stored: "" })).toBe("email_changed");
-		expect(come({ by: "other" })).toBe("not_invited");
+		expect(come({ by: "other" })).toBe("failed");
 	});
 
 	it("takes the one-time link for the owner alone", () => {
 		expect(come({ by: "link", verified: false })).toBeUndefined();
-		expect(come({ by: "link", email: "guest@example.com" })).toBe("not_invited");
+		expect(come({ by: "link", email: "guest@example.com" })).toBe("failed");
 	});
 });
 
@@ -287,6 +282,13 @@ describe("whether a provider proves an email", () => {
 		expect(cloudflare({})).toBe(true);
 		expect(cloudflare({ email_verified: false })).toBe(false);
 		expect(cloudflare({ email_verified: null })).toBe(false);
+	});
+
+	it("never with a foreign letter that counts as a plain one in lower case", () => {
+		const email = "\u212aim@example.com";
+		expect(email.toLowerCase()).toBe("kim@example.com");
+		expect([oidc({ email, email_verified: true }), cloudflare({ email })]).toEqual([false, false]);
+		expect(oidc({ email: "j\u00f6rg@example.com", email_verified: true })).toBe(true);
 	});
 
 	it("at Google only for addresses that are Google's to give", () => {

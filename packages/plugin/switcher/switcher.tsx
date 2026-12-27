@@ -18,14 +18,19 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect, useState } from "react";
 import { OpenPis, PIS_PATH, parsed } from "../../protocol/index.ts";
+import { GangwayHub } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { GangwayPeople } from "../people/contract.ts";
 import { gangwayPlugin } from "../plugin.ts";
 
 const NAME = gangwayPlugin.id("switcher");
 
-/** A long name leaves room for the page's own. */
-const SHORT = { maxInlineSize: "10rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } as const;
+/** A long name leaves room for the page's own, on a phone too. */
+const SHORT = {
+	maxInlineSize: "min(10rem, 20vw)",
+	overflow: "hidden",
+	textOverflow: "ellipsis",
+	whiteSpace: "nowrap",
+} as const;
 
 export function Switcher() {
 	const popup = usePopup();
@@ -62,7 +67,6 @@ function PiMenu({
 	readonly popup: ReturnType<typeof usePopup>;
 }) {
 	const { t } = useMessages(messages);
-	const narrow = useNarrowViewport();
 	const here = pis.find(({ address }) => address === location.origin)?.name;
 	const label = here === undefined ? t("switchPi") : t("switchFrom", here);
 	return (
@@ -70,7 +74,7 @@ function PiMenu({
 			<Menu.Trigger
 				data-gangway-switcher=""
 				render={
-					narrow || here === undefined ? (
+					here === undefined ? (
 						<IconButton aria-label={label} density="default" hierarchy="tertiary" />
 					) : (
 						<Button
@@ -82,7 +86,7 @@ function PiMenu({
 					)
 				}
 			>
-				{narrow || here === undefined ? <ComputerIcon /> : <span style={SHORT}>{here}</span>}
+				{here === undefined ? <ComputerIcon /> : <span style={SHORT}>{here}</span>}
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
@@ -126,8 +130,8 @@ function PiMenu({
 function HubLink() {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
-	const people = useHeld(GangwayPeople, {}, ["hub"]);
-	const hub = people.kind === "ready" ? people.held.data.hub : null;
+	const ours = useHeld(GangwayHub, {}, ["hub"]);
+	const hub = ours.kind === "ready" ? ours.held.data.hub : null;
 	if (hub === null) return null;
 	return (
 		<TitleBarItem id={NAME}>

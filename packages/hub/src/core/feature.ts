@@ -52,7 +52,8 @@ export type Site = {
 
 /** Something at an address of its own that only some may open. */
 export type Guarded = {
-	readonly mayOpen: (person: Person) => boolean;
+	/** `path`: what they ask for there, with its query. */
+	readonly mayOpen: (person: Person, path: string) => boolean;
 	/** The page to go to for someone who just came in and wants the page `to`. */
 	readonly arriveAt: (to: string) => string;
 };

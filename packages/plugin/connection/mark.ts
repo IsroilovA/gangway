@@ -1,8 +1,7 @@
 // How this Pi tells the link's own requests from everyone else's. The link asks Pi at its local address like any program
 // here could, so each request carries a secret that only this object knows: made at its start, never stored, never sent
-// anywhere else. With it come the address the browser asked at, the hub, which
-// may show this Pi in a frame, and who the hub says is asking. What a browser sent
-// under these names was dropped.
+// anywhere else. With it come the address the browser asked at, the hub, which may show this Pi in a frame, and who the
+// hub says is asking. What a browser sent under these names was dropped.
 
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { HttpRelay, HttpRequest } from "@earendil-works/pi-roam/v1/server";
@@ -47,12 +46,13 @@ export class Mark {
 			[SECRET, this.#secret.toString()],
 			[ORIGIN, open.public_origin],
 			[FRAMER, hub],
-			[PRINCIPAL, JSON.stringify(open.principal)],
+			[PRINCIPAL, encodeURIComponent(JSON.stringify(open.principal))],
 		];
 	}
 }
 
-/** Who is behind `request`. Only for one that `Mark.relay` verified: then the link wrote it. */
+/** Who is behind `request`. Only for one that `Mark.relay` verified: then the link wrote it, encoded as an email needs it. */
 export function principalOf(request: HttpRequest): Principal | undefined {
-	return parsed(request.headers.get(PRINCIPAL) ?? "", Principal);
+	const said = request.headers.get(PRINCIPAL);
+	return said === null ? undefined : parsed(decodeURIComponent(said), Principal);
 }

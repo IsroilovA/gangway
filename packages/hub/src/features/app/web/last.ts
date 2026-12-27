@@ -1,7 +1,7 @@
 // What the app showed last: it opens there again, however it was closed.
 
-import { object, one, optional, parsed, text } from "@gangway/protocol";
-import type { Appearance } from "./bridge.ts";
+import { object, optional, parsed, text } from "@gangway/protocol";
+import { Appearance } from "./bridge.ts";
 
 export type Last = {
 	/** A page of a Pi, with its whole address. */
@@ -11,7 +11,7 @@ export type Last = {
 };
 
 const KEY = "last";
-const Last = object({ url: text({ max: 10_000 }), appearance: optional(one("system", "light", "dark")) });
+const Last = object({ url: text({ max: 10_000 }), appearance: optional(Appearance) });
 
 export const last = (): Last | undefined => parsed(localStorage.getItem(KEY) ?? "", Last);
 export const keepLast = (now: Last): void => localStorage.setItem(KEY, JSON.stringify(now));

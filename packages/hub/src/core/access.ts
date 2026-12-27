@@ -20,7 +20,7 @@ export type Me = {
 export type HostKind = "pi" | "machine";
 
 /**
- * `public`: anyone. `signed-in`: anyone the hub let in. `owner`: the owner alone. `host`: a connected Pi or machine with
+ * `public`: anyone. `signed-in`: anyone who proved an email. `owner`: the owner alone. `host`: a connected Pi or machine with
  * its own secret, at a path that names it. `pi`: the same, and no machine: that is only worked on, and asks for nothing.
  */
 export type Access = "public" | "signed-in" | "owner" | "host" | "pi";

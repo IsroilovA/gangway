@@ -1,5 +1,7 @@
 // Guests: people a host names. They sign in at a real provider, and open what they were given and nothing else.
 
+import { request } from "node:http";
+import { DatabaseSync } from "node:sqlite";
 import { GUESTS_MAX } from "@gangway/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { freePort } from "../../../scripts/local/free-port.ts";
@@ -9,16 +11,18 @@ import { Browser } from "./support/browser.ts";
 import {
 	connectHost,
 	OWNER,
+	onceGivenUp,
 	openBoth,
 	ownerBrowser,
 	post,
+	proveAs,
 	providerEnv,
 	signInAt,
 	type TestHub,
 	testHub,
 	visit,
 } from "./support/hub.ts";
-import { eventually, type ScriptedHost } from "./support/scripted-host.ts";
+import { eventually, opened, type ScriptedHost } from "./support/scripted-host.ts";
 
 const BOB = "bob@example.com";
 const ANN = "ann@example.com";
@@ -34,6 +38,7 @@ beforeAll(async () => {
 	provider = await startProvider(`http://hub.localhost:${port}/api/auth/callback/one`, {
 		bob: { sub: "1", email: "Bob@Example.com", email_verified: true },
 		ann: { sub: "2", email: ANN, email_verified: true },
+		eve: { sub: "3", email: "eve@example.com", email_verified: true },
 	});
 	hub = await testHub({
 		HUB_URL: `http://hub.localhost:${port}`,
@@ -54,16 +59,15 @@ afterAll(async () => {
 beforeEach(async () => {
 	mac.heard.length = 0;
 	vps.heard.length = 0;
-	expect(await mac.report({ [BOB]: "b0b" })).toBe(204);
-	expect(await vps.report({})).toBe(204);
+	expect(await mac.report([BOB])).toBe(204);
+	expect(await vps.report([])).toBe(204);
 });
 
 const url = (path: string) => `${hub.settings.hub}${path}`;
-const me = async (browser: Browser) => (await browser.ask(url("/api/me"))).status;
 const pis = async (browser: Browser) =>
 	(JSON.parse((await browser.ask(url("/api/pis"))).body) as { name: string }[]).map(({ name }) => name);
 
-async function signedIn(name: "ann" | "bob"): Promise<Browser> {
+async function signedIn(name: "ann" | "bob" | "eve"): Promise<Browser> {
 	const browser = new Browser(hub.port);
 	const page = await signInAt(hub, browser, "one", name);
 	if (page.url !== url("/")) throw new Error(`signing in led to ${page.url}`);
@@ -71,8 +75,7 @@ async function signedIn(name: "ann" | "bob"): Promise<Browser> {
 }
 
 describe("a guest", () => {
-	it("signs in once a Pi names them, and sees the Pis that do", async () => {
-		expect((await signInAt(hub, new Browser(hub.port), "one", "ann")).url).toContain("error=not_invited");
+	it("sees the Pis that name them", async () => {
 		const bob = await signedIn("bob");
 		expect(JSON.parse((await bob.ask(url("/api/me"))).body)).toEqual({
 			email: BOB,
@@ -81,23 +84,23 @@ describe("a guest", () => {
 		});
 		expect(JSON.parse((await owner.ask(url("/api/me"))).body).pages).toContain("/connect");
 		expect(await pis(bob)).toEqual(["Mac"]);
-		await vps.report({ [BOB]: "b0b-2" });
+		await vps.report([BOB]);
 		expect(await pis(bob)).toEqual(["Mac", "VPS"]);
 		expect(await pis(owner)).toEqual(["Mac", "VPS"]);
 	});
 
-	it("is the same person on every device, to each Pi by its own name for them", async () => {
-		await vps.report({ [BOB]: "b0b-2" });
+	it("is the same person on every device, to every Pi", async () => {
+		await vps.report([BOB]);
 		for (const bob of [await signedIn("bob"), await signedIn("bob")]) {
-			for (const [host, label, id] of [
-				[mac, "mac", "b0b"],
-				[vps, "vps", "b0b-2"],
+			for (const [host, label] of [
+				[mac, "mac"],
+				[vps, "vps"],
 			] as const) {
 				await visit(hub, bob, host, label);
 				const asked = bob.ask(`${hub.at(label)}/who`);
 				const open = await host.opened("/who");
 				host.heard.length = 0;
-				expect(open.principal).toEqual({ kind: "guest", id });
+				expect(open.principal).toEqual({ kind: "guest", email: BOB });
 				host.answer(open.connection_id);
 				host.end(open.connection_id);
 				expect((await asked).status).toBe(200);
@@ -106,7 +109,7 @@ describe("a guest", () => {
 	});
 
 	it("is the owner where the owner's own email was added", async () => {
-		await mac.report({ [OWNER]: "0" });
+		await mac.report([OWNER]);
 		await visit(hub, owner, mac, "mac");
 		void owner.ask(`${hub.at("mac")}/who`).catch(() => {});
 		expect((await mac.opened("/who")).principal).toEqual({ kind: "owner" });
@@ -142,18 +145,19 @@ describe("rule 2: a guest has nothing of the owner's", () => {
 
 	it("and names nobody: a Pi alone does, for itself", async () => {
 		const bob = await signedIn("bob");
-		const body = JSON.stringify({ guests: [{ email: ANN, id: "1" }] });
+		const body = JSON.stringify({ guests: [ANN] });
 		const put = { method: "PUT", headers: { "content-type": "application/json" }, body };
 		for (const browser of [bob, owner])
 			expect((await browser.ask(url(`/v1/servers/${mac.id}/guests`), put)).status).toBe(401);
-		expect(await mac.report({ [ANN]: "1" }, vps.secret)).toBe(403);
-		expect((await signInAt(hub, new Browser(hub.port), "one", "ann")).url).toContain("error=not_invited");
+		expect(await mac.report([ANN], vps.secret)).toBe(403);
+		expect(await pis(await signedIn("ann"))).toEqual([]);
 	});
 });
 
+const load = { headers: { accept: "text/html", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } };
+
 describe("rule 10: who may not open a Pi gets no ticket for it", () => {
 	const wanted = (label: string) => url(`/open?${new URLSearchParams({ at: label, state: "0".repeat(64), to: "/" })}`);
-	const load = { headers: { accept: "text/html", "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" } };
 
 	it("neither a guest of another Pi nor a stranger, and it says no more than for one that isn't there", async () => {
 		const bob = await signedIn("bob");
@@ -179,24 +183,22 @@ describe("rule 10: who may not open a Pi gets no ticket for it", () => {
 
 	it("and one given just before they were taken off opens nothing", async () => {
 		const bob = await signedIn("bob");
-		await vps.report({ [BOB]: "b0b-2" });
+		await vps.report([BOB]);
 		const state = "s".repeat(43);
 		bob.cookies.set(new URL(hub.at("mac")).host, new Map([["__Host-state", state]]));
 		const given = await bob.ask(
 			url(`/open?${new URLSearchParams({ at: "mac", state: hashOf(state), to: "/" })}`),
 			load,
 		);
-		await mac.report({});
+		await mac.report([]);
 		expect((await bob.ask(given.headers.location ?? "", load)).status).toBe(303);
 		expect((await bob.ask(`${hub.at("mac")}/x`)).status).toBe(401);
 	});
 
 	it("a report the hub can't read changes nothing", async () => {
 		const bob = await signedIn("bob");
-		expect(await mac.report({ nobody: "1" })).toBe(400);
-		const tooMany = Object.fromEntries(
-			Array.from({ length: GUESTS_MAX + 1 }, (_, at) => [`g${at}@example.com`, "1"]),
-		);
+		expect(await mac.report(["nobody"])).toBe(400);
+		const tooMany = Array.from({ length: GUESTS_MAX + 1 }, (_, at) => `g${at}@example.com`);
 		expect(await mac.report(tooMany)).toBe(400);
 		expect(await pis(bob)).toEqual(["Mac"]);
 	});
@@ -216,10 +218,10 @@ describe("rule 10: the switcher in a Pi", () => {
 		await visit(hub, boss, mac, "mac");
 		expect(await names(bob, "mac")).toEqual(["Mac"]);
 		expect(await names(boss, "mac")).toEqual(["Mac", "VPS"]);
-		await vps.report({ [BOB]: "b0b-2" });
+		await vps.report([BOB]);
 		await visit(hub, bob, vps, "vps");
 		for (const label of ["mac", "vps"]) expect(await names(bob, label)).toEqual(["Mac", "VPS"]);
-		await vps.report({});
+		await vps.report([]);
 		expect(await names(bob, "mac")).toEqual(["Mac"]);
 		expect((await bob.ask(`${hub.at("vps")}/__pis`)).status).toBe(401);
 	});
@@ -245,7 +247,7 @@ describe("rule 5: the hub alone says which guest asks", () => {
 			})
 			.catch(() => {});
 		const open = await mac.opened("/me");
-		expect(open.principal).toEqual({ kind: "guest", id: "b0b" });
+		expect(open.principal).toEqual({ kind: "guest", email: BOB });
 		expect(JSON.stringify(open.request)).not.toMatch(/owner/);
 	});
 });
@@ -255,37 +257,33 @@ const soon = <T>(promise: Promise<T>): Promise<T | "late"> =>
 	Promise.race([promise, new Promise<"late">((resolve) => setTimeout(resolve, 2_000, "late"))]);
 
 describe("rule 6: whom no Pi names any more is out at once", () => {
-	it("their download, their WebSocket, their visit and their sign-in, and nobody else's", async () => {
-		await mac.report({ [BOB]: "b0b", [ANN]: "a00" });
+	it("their download, their WebSocket and their visit, and nobody else's", async () => {
+		await mac.report([BOB, ANN]);
 		const [bob, ann] = [await signedIn("bob"), await signedIn("ann")];
 		await visit(hub, bob, mac, "mac");
 		await visit(hub, ann, mac, "mac");
 		const here = await openBoth(hub, bob, mac, "mac");
 		const still = ann.open(`${hub.at("mac")}/still`);
 		const other = (await mac.opened("/still")).connection_id;
-		expect(await mac.report({ [ANN]: "a00" })).toBe(204);
+		expect(await mac.report([ANN])).toBe(204);
 		expect(await soon(here.cut)).toBe(true);
 		expect(await soon(here.socket)).toBe(1008);
 		await here.own;
 		await eventually(() => mac.wasClosed(here.channel));
 		expect((await bob.ask(`${hub.at("mac")}/x`)).status).toBe(401);
-		expect(await me(bob)).toBe(401);
+		expect(await pis(bob)).toEqual([]);
 		mac.answer(other);
 		mac.end(other);
 		expect((await still).statusCode).toBe(200);
-		// Added again they sign in again: what they had stays closed.
-		await mac.report({ [BOB]: "b0b-3" });
-		expect(await me(bob)).toBe(401);
-		expect((await bob.ask(`${hub.at("mac")}/x`)).status).toBe(401);
 	});
 
 	it("of one Pi alone, while another still names them", async () => {
-		await vps.report({ [BOB]: "b0b-2" });
+		await vps.report([BOB]);
 		const bob = await signedIn("bob");
 		await visit(hub, bob, vps, "vps");
 		await visit(hub, bob, mac, "mac");
 		const here = await openBoth(hub, bob, mac, "mac");
-		await mac.report({});
+		await mac.report([]);
 		expect(await soon(here.cut)).toBe(true);
 		expect(await soon(here.socket)).toBe(1008);
 		expect((await bob.ask(`${hub.at("mac")}/x`)).status).toBe(401);
@@ -305,7 +303,7 @@ describe("rule 6: whom no Pi names any more is out at once", () => {
 		await eventually(async () => JSON.parse((await owner.ask(url("/api/pis"))).body).at(-1).name === "Mac");
 		const answer = bob.ask(`${hub.at("mac")}/late`);
 		expect(await Promise.race([answer, new Promise((resolve) => setTimeout(resolve, 100, "waits"))])).toBe("waits");
-		await mac.report({});
+		await mac.report([]);
 		await mac.connect();
 		expect(await answer).toMatchObject({ status: 503 });
 		expect(mac.heard.filter(({ type }) => type === "connection_open")).toEqual([]);
@@ -313,30 +311,183 @@ describe("rule 6: whom no Pi names any more is out at once", () => {
 
 	it("when their Pi is removed", async () => {
 		const own = await connectHost(hub, owner, "Short");
-		await own.report({ [ANN]: "a00" });
+		await own.report([ANN]);
 		const ann = await signedIn("ann");
+		expect(await pis(ann)).toEqual(["Short"]);
 		expect((await owner.ask(url(`/api/hosts/${own.id}`), { method: "DELETE" })).status).toBe(204);
-		expect(await me(ann)).toBe(401);
-		await vps.report({ [ANN]: "a00" });
-		expect(await me(ann)).toBe(401);
-		await vps.report({});
-		expect((await signInAt(hub, new Browser(hub.port), "one", "ann")).url).toContain("error=not_invited");
+		expect(await pis(ann)).toEqual([]);
 	});
 });
 
-describe("one of Pi's own invite links", () => {
-	it("gets a page that says how people join here, whoever asks, and never reaches the Pi", async () => {
-		const bob = await signedIn("bob");
-		await visit(hub, bob, mac, "mac");
-		const seen = [];
-		for (const browser of [bob, new Browser(hub.port)])
-			for (const label of ["mac", "nowhere"])
-				seen.push(await browser.load(`${hub.at(label)}/_pi-roam/invite/`, { "sec-fetch-site": "cross-site" }));
-		for (const page of seen) {
-			expect(page.url).toContain("/_pi-roam/invite/");
-			expect(page.body).toContain("Invite links don't work here");
-			expect(page.body).toBe(seen[0]?.body);
-		}
+const LINK = "/_pi-roam/invite/0199a1b2.s3cret";
+
+/** Follows a link at `label` as someone does who may have to sign in on the way, up to what the Pi is asked. */
+async function follow(browser: Browser, host: ScriptedHost, label: string, path = LINK) {
+	const loaded = browser.load(hub.at(label) + path);
+	const open = await host.opened(path);
+	host.answer(open.connection_id);
+	host.end(open.connection_id);
+	return { open, page: await loaded };
+}
+
+/** One request of the invite page, answered by the Pi. */
+async function passes(browser: Browser, host: ScriptedHost, label: string, path: string, asking = {}) {
+	const asked = browser.ask(hub.at(label) + path, asking);
+	const open = await host.opened(path);
+	host.answer(open.connection_id);
+	host.end(open.connection_id);
+	expect((await asked).status).toBe(200);
+	return open;
+}
+
+describe("rule 10: one of Pi's invite links", () => {
+	const joining = { kind: "joining", email: ANN };
+
+	it("leads whoever has it through the sign-in to the Pi's invite page, to join as the email they proved", async () => {
+		const ann = new Browser(hub.port);
+		const form = await ann.load(hub.at("mac") + LINK);
+		// The provider is asked right away, and hears nothing of the link.
+		expect(form.url).toContain(provider.discoveryUrl.split("/.well-known")[0] ?? "");
+		expect(form.url).not.toContain("s3cret");
+		const arriving = proveAs(ann, form, "ann");
+		const open = await mac.opened(LINK);
+		mac.answer(open.connection_id);
+		mac.end(open.connection_id);
+		expect((await arriving).url).toBe(hub.at("mac") + LINK);
+		expect(open.principal).toEqual(joining);
+		expect((await passes(ann, mac, "mac", "/_pi-roam/invite/link.css")).principal).toEqual(joining);
+		expect((await passes(ann, mac, "mac", "/_pi-roam/invite/", post({}))).principal).toEqual(joining);
+		expect(hub.logged.join()).not.toContain("s3cret");
+		const database = new DatabaseSync(`${hub.settings.dataFolder}/hub.sqlite`, { readOnly: true });
+		expect(database.prepare("SELECT * FROM verification").all()).toEqual([]);
+		database.close();
+	});
+
+	it("opens nothing else of that Pi, nor of another, nor of the hub", async () => {
+		const ann = await signedIn("ann");
+		await follow(ann, mac, "mac");
+		mac.heard.length = 0;
+		const own = { "sec-fetch-site": "same-origin", "sec-fetch-mode": "cors" };
+		for (const path of [
+			"/",
+			"/_pi-roam/sign-in/gangway/",
+			"/_pi-roam/ws",
+			"/_pi-roam/invite",
+			"/_p4/invite/",
+			"/__pis",
+		])
+			expect((await ann.ask(hub.at("mac") + path, { headers: own })).status, path).toBe(401);
+		for (const out of ["../sign-in/gangway/", "%2e%2e/sign-in/gangway/", "..\\sign-in\\gangway\\"])
+			expect(await rawStatus(ann, "mac", `/_pi-roam/invite/${out}`), out).toBe(401);
+		await expect(opened(ann.socket(`${hub.at("mac")}/_pi-roam/invite/`))).rejects.toThrow("401");
+		expect((await ann.load(hub.at("mac"))).body).toContain("Nothing here");
+		// Another Pi is asked for with the visit of the first, and with the ticket's way in for a page.
+		const jar = ann.cookies.get(new URL(hub.at("mac")).host);
+		ann.cookies.set(new URL(hub.at("vps")).host, new Map(jar));
+		expect((await ann.ask(`${hub.at("vps")}/_pi-roam/invite/`, { headers: own })).status).toBe(401);
+		expect((await ann.load(hub.at("vps"))).body).toContain("Nothing here");
+		expect((await ann.load(`${hub.at("fwd--mac--abc")}/_pi-roam/invite/`)).body).toContain("Nothing here");
+		expect(await pis(ann)).toEqual([]);
+		expect((await ann.ask(url("/api/pairings/approve"), post({ code: "x" }))).status).toBe(403);
+		for (const { heard } of [mac, vps]) expect(heard.filter(({ type }) => type === "connection_open")).toEqual([]);
+	});
+
+	it("rule 4: is not used by a page of another Pi", async () => {
+		const ann = await signedIn("ann");
+		await follow(ann, mac, "mac");
+		const from = { ...post({}), headers: { "content-type": "application/json", origin: hub.at("vps") } };
+		expect((await ann.ask(`${hub.at("mac")}/_pi-roam/invite/`, from)).status).toBe(403);
+	});
+
+	it("names the Pi to nobody who only has a link, when it is offline", async () => {
+		const attic = await connectHost(hub, owner, "Secret Project");
+		await owner.ask(url(`/api/hosts/${attic.id}`), { ...post({ name: "Renamed" }), method: "PUT" });
+		const ann = await signedIn("ann");
+		const page = await onceGivenUp(() => ann.load(hub.at("secret-project") + LINK));
+		expect(page.status).toBe(503);
+		expect(page.body).toContain("This Pi is offline");
+		expect(page.body).not.toMatch(/Secret Project|Renamed/);
+		await owner.ask(url(`/api/hosts/${attic.id}`), { method: "DELETE" });
+	});
+
+	it("rule 5: joins as whom the hub knows, whatever the browser claims", async () => {
+		const ann = await signedIn("ann");
+		await follow(ann, mac, "mac");
+		const claims = { "x-gangway-principal": '{"kind":"guest","email":"bob@example.com"}' };
+		const open = await passes(ann, mac, "mac", "/_pi-roam/invite/", { headers: claims });
+		expect(open.principal).toEqual(joining);
+		expect(JSON.stringify(open.request)).not.toContain("bob");
+	});
+
+	it("asks someone the Pi knows as themself, and lets the owner straight in, with the link unused", async () => {
+		expect((await follow(await signedIn("bob"), mac, "mac")).open.principal).toEqual({ kind: "guest", email: BOB });
+		mac.heard.length = 0;
+		const boss = await ownerBrowser(hub);
+		await visit(hub, boss, mac, "mac");
+		expect((await boss.ask(hub.at("mac") + LINK, load)).headers.location).toBe("/");
 		expect(mac.heard.filter(({ type }) => type === "connection_open")).toEqual([]);
 	});
+
+	it("lets them on with the visit they have, once the Pi names them, and no longer", async () => {
+		const ann = await signedIn("ann");
+		await follow(ann, mac, "mac");
+		const using = ann.ask(`${hub.at("mac")}/_pi-roam/invite/`, post({ token: "0199a1b2.s3cret" }));
+		const { connection_id: channel } = await mac.opened("/_pi-roam/invite/");
+		await mac.report([BOB, ANN]);
+		mac.answer(channel);
+		mac.end(channel);
+		expect((await using).status).toBe(200);
+		expect((await passes(ann, mac, "mac", "/w/pi")).principal).toEqual({ kind: "guest", email: ANN });
+		expect(await pis(ann)).toEqual(["Mac"]);
+		await mac.report([BOB]);
+		expect((await ann.ask(`${hub.at("mac")}/w/pi`)).status).toBe(401);
+	});
+
+	it("rule 9: takes no more of a Pi's channels than one person, however many have one", async () => {
+		const [ann, eve] = [await signedIn("ann"), await signedIn("eve")];
+		for (const each of [ann, eve]) {
+			await follow(each, mac, "mac");
+			mac.heard.length = 0;
+		}
+		const own = `${hub.at("mac")}/_pi-roam/invite/`;
+		const all = [ann, eve].flatMap((each) => Array.from({ length: 65 }, () => each.ask(own, post({}))));
+		const status = await Promise.race(all.map(async (asked) => (await asked).status));
+		expect(status).toBe(503);
+		const bob = await signedIn("bob");
+		await visit(hub, bob, mac, "mac");
+		await passes(bob, mac, "mac", "/w/pi");
+		mac.link.terminate();
+		await Promise.all(all);
+		await mac.connect();
+	});
+
+	it("rule 9: is tried a hundred and twenty times a minute at most, from one address", async () => {
+		const ann = await signedIn("ann");
+		await follow(ann, vps, "vps");
+		vps.link.terminate();
+		await eventually(async () => JSON.parse((await owner.ask(url("/api/pis"))).body).at(-1).online === false);
+		const seen = await onceGivenUp(async () => {
+			const seen: number[] = [];
+			for (let count = 0; count < 120; count++)
+				seen.push((await ann.ask(`${hub.at("vps")}/_pi-roam/invite/`, post({}))).status);
+			return seen;
+		});
+		expect([seen[0], seen.at(-2), seen.at(-1)]).toEqual([503, 503, 429]);
+		await vps.connect();
+	});
 });
+
+/** The status of a request for `path` as it is written, which `new URL` would change. */
+function rawStatus(browser: Browser, label: string, path: string): Promise<number> {
+	const { host } = new URL(hub.at(label));
+	const cookie = [...(browser.cookies.get(host) ?? [])].map(([name, value]) => `${name}=${value}`).join("; ");
+	return new Promise((resolve, reject) => {
+		const sent = request({ host: "127.0.0.1", port: hub.port, path, headers: { host, cookie }, agent: false });
+		sent.on("response", (response) => {
+			response.resume();
+			resolve(response.statusCode ?? 0);
+		});
+		sent.on("error", reject);
+		sent.end();
+	});
+}

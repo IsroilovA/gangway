@@ -5,7 +5,7 @@ import type { Page } from "playwright-core";
 const isBack = (url: URL) => url.hostname.endsWith(".gangway.localhost") && url.pathname !== "/sign-in";
 
 /** Proves at the sign-in service to be `who`. */
-export async function prove(page: Page, who: string): Promise<void> {
+async function prove(page: Page, who: string): Promise<void> {
 	const name = page.locator("input[name=login]");
 	// The hub asks first only where someone was signed in before, or was refused.
 	const first = page.getByRole("button", { name: "Continue with email" });

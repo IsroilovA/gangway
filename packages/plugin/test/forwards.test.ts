@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { ownerBrowser, type TestHub, testHub } from "../../hub/test/support/hub.ts";
@@ -65,6 +65,8 @@ it("steps aside while another plugin carries them, and does it when that one can
 	const owner = await ownerBrowser(hub);
 	const { host } = pi.server();
 	const carriers = await host.registry(ForwardCarriers, context);
+	/** Where this Pi's invite links start, if we say it. */
+	const links = async () => (await host.registry(PublicAddresses, context)).value;
 	const carrier = () => {
 		const found = carriers.value.get(ThisDevice.name)?.value;
 		if (found === undefined) throw new Error("no carrier");
@@ -78,9 +80,13 @@ it("steps aside while another plugin carries them, and does it when that one can
 	await connectPi(pi, hub, owner);
 	await new Promise((resolve) => setTimeout(resolve, 500));
 	expect(carrier()).toBe(other);
+	expect(await links()).toEqual([]);
 	await other.close(machine, "x" as never, context);
 	await eventually(() => carrier() !== other);
 	expect(await carrier().read(machine, context)).toMatchObject({ status: { kind: "ready" } });
+	const base = hub.at("mac");
+	expect(await links()).toEqual([{ kind: "relay", base, joinUrl: `${base}/_pi-roam/invite` }]);
 	await other.close(machine, "x" as never, context);
 	await eventually(() => carrier() === other);
+	expect(await links()).toEqual([]);
 });

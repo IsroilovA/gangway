@@ -25,7 +25,7 @@ Build it the way Pi's own plugins are built: when unsure, see how a built-in one
 
 Left out for a reason; don't add them unasked.
 
-- Invite links: everyone who comes in has a verified email.
+- A way of our own to add people, such as an email field in Share: Pi's invite links are the one way in, with roles, expiry and names.
 - Roles or a guest list at the hub: Pi has them, and two lists would drift apart.
 - A setting to trust a provider's emails: at the wrong one, anyone could be the owner.
 - A frame around Pis in a browser's tab: their own addresses do there. The app on a home screen needs one.

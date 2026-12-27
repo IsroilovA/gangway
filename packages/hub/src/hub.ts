@@ -39,15 +39,17 @@ const TIDY_MS = 10_000;
 export async function startHub(settings: Settings, log: Log, webFolder = PAGES): Promise<Hub> {
 	const database = openDatabase(settings.dataFolder);
 	const { feature: relayFeature, relay } = createRelay(log);
-	const { feature: guestsFeature, guests } = createGuests({ database, onReported: () => signIn.recheck() });
+	/** Closes what is open to someone who may no longer have it. */
+	const recheck = () => {
+		for (const { recheck } of parts) recheck?.();
+	};
+	const { feature: guestsFeature, guests } = createGuests({ database, onReported: recheck });
 	const signIn = createSignIn({
 		settings,
 		database,
 		log,
 		isGuest: (email) => guests.isGuest(email),
-		onEnded: () => {
-			for (const { recheck } of parts) recheck?.();
-		},
+		onEnded: recheck,
 	});
 	const {
 		feature: hostsFeature,
@@ -57,11 +59,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 	} = createHosts({
 		settings,
 		database,
-		onRemoved: (host) => {
-			relay.disconnect(host, CLOSE.refused, "Removed at the hub");
-			// Its guests went with it.
-			signIn.recheck();
-		},
+		onRemoved: (host) => relay.disconnect(host, CLOSE.refused, "Removed at the hub"),
 	});
 	const door = new Door({ settings, signIn, guarded: () => parts.flatMap(({ guarded }) => guarded ?? []) });
 	const visits = createVisits({
@@ -70,7 +68,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		relay,
 		addressFor,
 		signIn,
-		guestAt: (host, email) => guests.idAt(host, email),
+		isGuestAt: (host, email) => guests.isGuestAt(host, email),
 		door,
 		homeScreen: homeScreenIn(join(webFolder, PI_HOME_SCREEN_FOLDER)),
 	});

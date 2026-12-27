@@ -7,6 +7,9 @@
 import { parseArgs } from "node:util";
 import { startStack } from "./local/stack.ts";
 
+// The sign-in service's, about using it for real.
+console.info = console.warn = () => {};
+
 const { port } = parseArgs({ options: { port: { type: "string", default: "4600" } } }).values;
 const stopping = new AbortController();
 const asked = new Promise<void>((resolve) => stopping.signal.addEventListener("abort", () => resolve()));
@@ -31,8 +34,9 @@ Second Pi:    ${second?.link}
 
 Then, in any order:
 - Another Pi:   connect the second one too. The menu with your Pi's name, at the top, goes from one to the other.
-- A guest:      in a session, press the person above the message field and add guest@example.com. Open the hub in a
-                private window and sign in as "guest".
+- The app:      in Chrome, install the hub as an app. It opens your Pis inside.
+- A guest:      in a session, press the person above the message field, then Create link. Open the link in a private
+                window, sign in as "guest", and type a name.
 - A page:       ask the agent to "publish a page". The hub lists it under Pages.
 - A computer:   at the hub, Computers, Add a computer. Paste the command into another terminal: nothing is installed.
                 Then make a new project in Pi, with a folder on that computer.

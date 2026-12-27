@@ -6,6 +6,8 @@
 import type { Database } from "../../core/database.ts";
 import { NOTED_SECONDS, SESSION_SECONDS } from "./auth.ts";
 
+const STRANGER_MS = 3600_000;
+
 export class Accounts {
 	readonly #database: Database;
 
@@ -48,9 +50,16 @@ export class Accounts {
 		this.#database.run("DELETE FROM session WHERE userId = (SELECT userId FROM session WHERE id = ?)", session);
 	}
 
-	/** Removes everyone else, with their accounts and sign-ins, which the tables tie to them. Added again, they sign in anew. */
-	keepOnly(isExpected: (email: string) => boolean): void {
-		for (const { id, email } of this.#database.all<{ id: string; email: string }>('SELECT id, email FROM "user"'))
-			if (!isExpected(email)) this.#database.run('DELETE FROM "user" WHERE id = ?', id);
+	/**
+	 * Removes whoever may open nothing, with their accounts and sign-ins, which the tables tie to them. Not in their first
+	 * hour: they may be about to use a link.
+	 */
+	forgetStrangers(now: number, mayOpenAny: (email: string) => boolean): void {
+		const old = this.#database.all<{ id: string; email: string }>(
+			'SELECT id, email FROM "user" WHERE createdAt < ?',
+			new Date(now - STRANGER_MS).toISOString(),
+		);
+		for (const { id, email } of old)
+			if (!mayOpenAny(email)) this.#database.run('DELETE FROM "user" WHERE id = ?', id);
 	}
 }

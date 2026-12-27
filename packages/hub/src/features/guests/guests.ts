@@ -1,5 +1,5 @@
-// Who may enter which host as a guest: the last report of each. The host's plugin owns the list and Pi the roles, so
-// nothing else writes here, and nothing here says what a guest may do.
+// Who may enter which host as a guest: the last report of each. Pi has the people and their roles, so nothing else writes
+// here, and nothing here says what a guest may do.
 
 import type { GuestReport } from "@gangway/protocol";
 import type { Database, Tables } from "../../core/database.ts";
@@ -15,6 +15,7 @@ export const GUEST_TABLES: Tables = {
 			PRIMARY KEY (host, email)
 		) STRICT;
 		CREATE INDEX guests_by_email ON guests (email)`,
+		"ALTER TABLE guests DROP COLUMN id",
 	],
 };
 
@@ -27,24 +28,19 @@ export class Guests {
 
 	/** Whether any host names this email. */
 	isGuest(email: string): boolean {
-		return this.#database.one("SELECT 1 FROM guests WHERE email = ? LIMIT 1", email.toLowerCase()) !== undefined;
+		return this.#database.one("SELECT 1 FROM guests WHERE email = ? LIMIT 1", email) !== undefined;
 	}
 
-	/** What `host` calls the guest with this email, if it lets them in. */
-	idAt(host: string, email: string): string | undefined {
-		return this.#database.one<{ id: string }>(
-			"SELECT id FROM guests WHERE host = ? AND email = ?",
-			host,
-			email.toLowerCase(),
-		)?.id;
+	/** Whether `host` does. */
+	isGuestAt(host: string, email: string): boolean {
+		return this.#database.one("SELECT 1 FROM guests WHERE host = ? AND email = ?", host, email) !== undefined;
 	}
 
 	/** Takes `report` as all there is about `host`. */
 	replace(host: string, { guests }: GuestReport): void {
 		this.#database.together(() => {
 			this.#database.run("DELETE FROM guests WHERE host = ?", host);
-			for (const { email, id } of guests)
-				this.#database.run("INSERT OR REPLACE INTO guests VALUES (?, ?, ?)", host, email.toLowerCase(), id);
+			for (const email of guests) this.#database.run("INSERT OR IGNORE INTO guests VALUES (?, ?)", host, email);
 		});
 	}
 }

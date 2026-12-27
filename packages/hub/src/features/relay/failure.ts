@@ -8,7 +8,7 @@ import type { Failure } from "./relay.ts";
 
 const STATUS: Readonly<Record<Failure, number>> = { malformed: 400, offline: 503, busy: 503, failed: 502, silent: 504 };
 
-/** `name`: the host's. */
+/** `name`: what they may call the host. */
 export function failure(why: Failure, name: string, request: IncomingMessage, hub: string): Answer {
 	if (loadsInto({ method: request.method ?? "", headers: request.headers }) === undefined)
 		return refusal(STATUS[why], why);

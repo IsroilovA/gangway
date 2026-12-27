@@ -15,6 +15,7 @@ import {
 	HOST_CONTROL_MAX,
 	HOST_PROTOCOL,
 	HostMessage,
+	isInvite,
 	LINK_MESSAGE_MAX,
 	linkPath,
 	openedChannel,
@@ -76,6 +77,10 @@ export async function keepLink(parts: Parts, signal: AbortSignal): Promise<void>
 		wait = Math.min(wait * 2, RETRY_MAX_MS);
 	}
 }
+
+/** Whether Pi is asked at all. The hub judged it already: someone who only joins gets the invite page, and nothing else. */
+export const mayAsk = ({ principal, kind, request }: Pick<ChannelOpen, "principal" | "kind" | "request">): boolean =>
+	principal.kind !== "joining" || (kind === "http" && isInvite(request.path));
 
 /** One link, from its first byte to its last. */
 class Link {
@@ -221,9 +226,11 @@ class Link {
 	}
 
 	/** Where a channel leads on this computer: to Pi, or for its owner alone to a dev server. */
-	#target({ forward, principal }: ChannelOpen): Target | undefined {
+	#target(open: ChannelOpen): Target | undefined {
+		const { forward, principal } = open;
 		const own = this.#parts.port();
-		if (forward === undefined) return own === undefined ? undefined : { host: "127.0.0.1", port: own };
+		if (forward === undefined)
+			return own === undefined || !mayAsk(open) ? undefined : { host: "127.0.0.1", port: own };
 		const port = principal.kind === "owner" ? this.#parts.forwarded(forward) : undefined;
 		// Pi's own is never a dev server's, whatever port it has now.
 		return port === undefined || port === own ? undefined : { host: "localhost", port };

@@ -3,7 +3,6 @@
 import { openDatabase } from "../../core/database.ts";
 import type { Settings } from "../../core/settings.ts";
 import { createAuth } from "./auth.ts";
-import { isExpected } from "./gate.ts";
 import { migrate } from "./migrate.ts";
 
 export async function makeOwnerLink(settings: Settings): Promise<string> {
@@ -15,8 +14,6 @@ export async function makeOwnerLink(settings: Settings): Promise<string> {
 			hub: settings.hub,
 			secret: settings.secret,
 			owner: settings.owner,
-			// It signs nobody else in.
-			isExpected: isExpected(settings, () => false),
 			onLink: (url) => {
 				link = url;
 			},

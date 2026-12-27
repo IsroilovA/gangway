@@ -79,12 +79,12 @@ export class ScriptedHost {
 		return all().at(-1) as ChannelOpen;
 	}
 
-	/** Tells the hub whom this host lets in, by email and its own name for each. Answers the hub's status. */
-	async report(guests: Readonly<Record<string, string>>, secret = this.secret): Promise<number> {
+	/** Tells the hub whom this host lets in. Answers the hub's status. */
+	async report(guests: readonly string[], secret = this.secret): Promise<number> {
 		const answer = await new Browser(this.#port).ask(`http://${this.#hub}${guestsPath(this.id)}`, {
 			method: "PUT",
 			headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" },
-			body: JSON.stringify({ guests: Object.entries(guests).map(([email, id]) => ({ email, id })) }),
+			body: JSON.stringify({ guests }),
 		});
 		return answer.status;
 	}

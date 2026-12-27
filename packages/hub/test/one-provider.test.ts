@@ -17,7 +17,7 @@ beforeAll(async () => {
 	const port = await freePort();
 	const people = {
 		owner: { sub: "1", email: "owner@example.com", email_verified: true },
-		eve: { sub: "2", email: "eve@example.com", email_verified: true },
+		eve: { sub: "2", email: "eve@example.com", email_verified: false },
 	};
 	provider = await startProvider(`http://hub.localhost:${port}/api/auth/callback/one`, people, HOUR);
 	hub = await testHub({
@@ -107,7 +107,7 @@ describe("someone who comes to sign in", () => {
 		for (const page of [refused, await browser.load(url("/connect"))]) {
 			const { origin, pathname, searchParams } = new URL(page.url);
 			expect([origin, pathname]).toEqual([hub.settings.hub, "/sign-in"]);
-			expect([searchParams.get("error"), searchParams.get("next")]).toEqual(["not_invited", "/connect"]);
+			expect([searchParams.get("error"), searchParams.get("next")]).toEqual(["email_not_verified", "/connect"]);
 		}
 	});
 

@@ -1,5 +1,6 @@
 // The dev servers of the computer this Pi runs on: which of its ports have an address at the hub. One for each port.
-// While another plugin carries them, as Pi's own does through Radius with remote access on, we leave them to it.
+// While another plugin carries them, as Pi's own does through Radius with remote access on, we leave them to it, and the
+// address of this Pi's invite links too: Pi has one of each.
 
 import { randomInt } from "node:crypto";
 import {
@@ -25,9 +26,9 @@ import {
 	Opened,
 	Port,
 } from "@earendil-works/pi-roam/v1/ports";
-import { OneThing, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { OneThing, type PublicAddress, PublicAddresses, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { type ForwardCarrier, ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
-import { forwardAt } from "../../protocol/index.ts";
+import { forwardAt, INVITE_PATH } from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
 import { Connection } from "../connection/connection.ts";
 import { messages } from "../messages.ts";
@@ -107,13 +108,19 @@ export function serveDeviceForwards(host: FacetHost<PiRoamPrincipal>): void {
 		});
 		const ours = self.writable<readonly ForwardCarrier[]>([]);
 		self.contribute(ForwardCarriers, ours);
+		const links = self.writable<PublicAddress | null>(null);
+		self.contribute(PublicAddresses, links);
 		const all = self.registry(ForwardCarriers);
 		const things = self.get(OneThing, { kind: ThisDevice.name });
 		self.onLive(async (ctx) => {
 			// Pi takes one carrier for each kind, and ours may stand before the other. So it is found before ours is there.
 			const other = all.value.get(ThisDevice.name)?.value;
 			let carries = false;
-			const decide = () => ours.set(origin.value === null || carries ? [] : [carrier]);
+			const decide = () => {
+				const base = carries ? null : origin.value;
+				ours.set(base === null ? [] : [carrier]);
+				links.set(base === null ? null : { kind: "relay", base, joinUrl: base + INVITE_PATH.slice(0, -1) });
+			};
 			const heard = (value: unknown) => {
 				// What a carrier says of a machine is this.
 				carries = (value as MachineForwards).status.kind === "ready";
