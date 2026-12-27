@@ -6,13 +6,13 @@ import { CLOSE, REPLACED, RequestHead } from "@gangway/protocol";
 import type { WebSocket } from "ws";
 import type { Log } from "../../core/log.ts";
 import type { Upgrade } from "../../core/route.ts";
-import { isPageLoad } from "../../core/sender.ts";
+import { loadsInto } from "../../core/sender.ts";
 import { carryRequest, type Unanswered } from "./http-channel.ts";
 import { type Holder, Link, type Naming, type Opening, type SocketEvents, stands } from "./link.ts";
 import { carrySocket } from "./socket-channel.ts";
 
-/** Something to carry to a host: what it is told, and whose it is. */
-export type Carried = { readonly opening: Opening; readonly holder: Holder };
+/** Something to carry to a host: what it is told, whose it is, and who besides the host may show the answer in a frame. */
+export type Carried = { readonly opening: Opening; readonly holder: Holder; readonly framer?: string };
 
 /** Why nothing was carried. */
 export type Failure = Unanswered | "offline" | "malformed";
@@ -80,7 +80,7 @@ export class Relay {
 		// A host takes only what the protocol allows, and would end the whole link over one visitor's odd request.
 		if (!RequestHead(carried.opening.request)) return fail("malformed");
 		const { method = "", headers } = exchange.request;
-		const patience = isPageLoad({ method, headers }) ? PAGE_BACK_MS : BACK_MS;
+		const patience = loadsInto({ method, headers }) !== undefined ? PAGE_BACK_MS : BACK_MS;
 		const link = this.#links.get(host) ?? (await this.#back(host, carried.holder, patience));
 		// They left meanwhile, which nobody would hear of any more.
 		if (exchange.response.destroyed) return;

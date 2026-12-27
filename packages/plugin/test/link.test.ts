@@ -156,7 +156,7 @@ describe("a request", () => {
 		expect(headers.cookie).toBeUndefined();
 		expect(headers["x-gangway-secret"]).not.toBe("mine");
 		const verified = mark.relay.verify({ headers: new Headers(headers as Record<string, string>) } as never);
-		expect(verified).toEqual({ origin: hub.at("mac") });
+		expect(verified).toEqual({ origin: hub.at("mac"), framer: hub.settings.hub });
 		// Anyone on this computer can write the other headers.
 		for (const secret of [undefined, "", "mine", "0".repeat(64)]) {
 			const forged = new Headers(headers as Record<string, string>);

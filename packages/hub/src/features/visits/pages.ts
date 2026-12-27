@@ -9,7 +9,7 @@ export const invitePage = (hub: string): Answer =>
 		{
 			title: "Invite links don't work here",
 			text: "Ask whoever sent it to add your email, then sign in.",
-			act: { text: "Sign in", to: hub },
+			act: { text: "Sign in", hub },
 		},
 		403,
 	);

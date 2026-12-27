@@ -30,6 +30,8 @@ export type Feature = {
 export type WebPage = {
 	readonly path: string;
 	readonly access: Access;
+	/** The addresses it shows in a frame, as a `Content-Security-Policy` names them. Without it, none. */
+	readonly frames?: string;
 	/** Leads on without showing the page, where it can. Beyond the limit the page shows. */
 	readonly skip?: {
 		readonly limit: Limit;

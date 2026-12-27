@@ -75,7 +75,9 @@ export async function startStack({ names, port, say, github, signal }: Options):
 		});
 		if (built.status !== 0) throw new Error("The pages could not be built. Did you run npm install?");
 
-		const hub = `http://hub.localhost:${port}`;
+		// Below one name, as on a real domain: to a browser, `a.localhost` and `b.localhost` have nothing to do with each other.
+		const domain = "gangway.localhost";
+		const hub = `http://hub.${domain}:${port}`;
 		const provider = await startProvider(`${hub}/api/auth/callback/email`, {
 			owner: { sub: "1", email: "owner@example.com", email_verified: true, name: "Owner" },
 			guest: { sub: "3", email: "guest@example.com", email_verified: true, name: "Guest" },
@@ -90,7 +92,7 @@ export async function startStack({ names, port, say, github, signal }: Options):
 		const env = {
 			PATH: process.env.PATH,
 			HUB_URL: hub,
-			PI_DOMAIN: "localhost",
+			PI_DOMAIN: domain,
 			LISTEN: `127.0.0.1:${port}`,
 			DATA_FOLDER: data,
 			HUB_SECRET: randomBytes(32).toString("hex"),

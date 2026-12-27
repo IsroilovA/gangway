@@ -1,13 +1,14 @@
 // A hub on this computer for one test file, and its owner signed in by the one-time link.
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import { freePort } from "../../../../scripts/local/free-port.ts";
 import { CLIENT } from "../../../../scripts/local/provider.ts";
-import { layPiEnv } from "../../pi-env.ts";
+import { layFromPi } from "../../from-pi.ts";
 import { addressOf } from "../../src/core/places.ts";
 import { hashOf } from "../../src/core/random.ts";
 import { readSettings, type Settings } from "../../src/core/settings.ts";
@@ -43,7 +44,8 @@ export async function testHub(
 	mkdirSync(join(pages, "assets"), { recursive: true });
 	writeFileSync(join(pages, "index.html"), "<!doctype html>the hub's page");
 	writeFileSync(join(pages, "assets", "app.js"), "// the app");
-	layPiEnv(pages);
+	cpSync(fileURLToPath(new URL("../../src/core/web/public", import.meta.url)), pages, { recursive: true });
+	layFromPi(pages);
 	const read = readSettings({
 		HUB_URL: `http://hub.localhost:${port}`,
 		PI_DOMAIN: "localhost",

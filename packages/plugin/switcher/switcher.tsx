@@ -112,7 +112,8 @@ function PiMenu({
 							})}
 						</Menu.Group>
 						<Menu.Separator />
-						<Menu.LinkItem closeOnClick data-gangway-to-hub="" href={hub} icon={<LanIcon />}>
+						{/* Out of the hub's frame, where only Pis show. */}
+						<Menu.LinkItem closeOnClick data-gangway-to-hub="" href={hub} icon={<LanIcon />} target="_top">
 							{t("yourPis")}
 						</Menu.LinkItem>
 					</Menu.Popup>

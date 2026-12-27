@@ -2,7 +2,7 @@
 
 import type { Page } from "playwright-core";
 
-const isBack = (url: URL) => url.hostname.endsWith(".localhost") && url.pathname !== "/sign-in";
+const isBack = (url: URL) => url.hostname.endsWith(".gangway.localhost") && url.pathname !== "/sign-in";
 
 /** Proves at the sign-in service to be `who`. */
 export async function prove(page: Page, who: string): Promise<void> {

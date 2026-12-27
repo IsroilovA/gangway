@@ -8,26 +8,35 @@ import type { IncomingHttpHeaders } from "node:http";
 type Sent = { readonly method: string; readonly headers: IncomingHttpHeaders };
 
 /**
- * A page being loaded into a tab: the one thing any site may do to another by a link. Never into a frame. A page load
- * that went through the address's own service worker, which Pi has, no longer says what it is for (`empty`).
+ * Where a page that is asked for shows: in a tab, or in a frame. `undefined`: it is no page load. One that went through
+ * the address's own service worker no longer says what it is for (`empty`).
  */
-export function isPageLoad({ method, headers }: Sent): boolean {
+export function loadsInto({ method, headers }: Sent): "tab" | "frame" | undefined {
 	const mode = headers["sec-fetch-mode"];
-	if (method !== "GET") return false;
-	if (mode === undefined) return headers.accept?.includes("text/html") ?? false;
-	return (
-		mode === "navigate" && ["document", "empty", undefined].includes(headers["sec-fetch-dest"] as string | undefined)
-	);
+	if (method !== "GET") return undefined;
+	if (mode === undefined) return headers.accept?.includes("text/html") ? "tab" : undefined;
+	if (mode !== "navigate") return undefined;
+	const dest = headers["sec-fetch-dest"] as string | undefined;
+	if (dest === "iframe") return "frame";
+	return dest === undefined || dest === "document" || dest === "empty" ? "tab" : undefined;
 }
 
-/** Whether a request with a person's cookie may be answered at `origin`: from its own pages, or a page being loaded. */
-export function isFromOwnPage(sent: Sent, origin: string): boolean {
+/** A page being loaded into a tab: the one thing any site may do to another by a link. */
+export const isPageLoad = (sent: Sent): boolean => loadsInto(sent) === "tab";
+
+/**
+ * Whether a request with a person's cookie may be answered at `origin`: from its own pages, or a page being loaded.
+ * `framed`: the hub shows this address in its frame. The request doesn't say whose frame it is, so it may be another
+ * Pi's, as any link may be. The answer does, and the browser shows it in no other (`frame-ancestors`).
+ */
+export function isFromOwnPage(sent: Sent, origin: string, framed = false): boolean {
 	const from = sent.headers.origin;
 	if (from !== undefined && from !== origin) return false;
 	// Browsers name the origin of everything that is no plain read. Without one, it could be any page.
 	if (sent.method !== "GET" && sent.method !== "HEAD" && from === undefined) return false;
 	const site = sent.headers["sec-fetch-site"];
-	return site === undefined || site === "same-origin" || site === "none" || isPageLoad(sent);
+	if (site === undefined || site === "same-origin" || site === "none") return true;
+	return isPageLoad(sent) || (framed && site === "same-site" && loadsInto(sent) === "frame");
 }
 
 /** Whether a WebSocket may be opened at `origin`. Browsers always name the page, and no other rule stops them. */

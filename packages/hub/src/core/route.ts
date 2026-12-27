@@ -33,6 +33,8 @@ type RouteSpec<A extends Access, P extends string, B> = {
 	readonly limit?: Limit;
 	/** What it answers beyond the limit, where that isn't just a refusal. */
 	readonly beyond?: Answer;
+	/** Part of the way into what the hub's frame shows. All else of the hub's that is asked for in there leaves it. */
+	readonly framed?: true;
 	readonly handle: (ask: Asked<A, P> & { readonly body: B }) => Answer | Promise<Answer>;
 };
 

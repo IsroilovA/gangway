@@ -126,6 +126,13 @@ Pis, computers, pages and sign-ins that you had removed since are back. Press **
 
 The menu with the Pi's name, in its title bar, leads to your other Pis.
 
+## Put it on your phone
+
+Open your hub in the phone's browser and add it to the home screen: **Share → Add to Home Screen** on an iPhone, **Install app** in Chrome. It is one app for all your Pis. The
+menu in a Pi's title bar goes from one to the other, and the app opens where you left it.
+
+Notifications don't work in there. For those, open a Pi at its own address, such as `https://mac.example.com`, and add that to the home screen.
+
 ## Let others in
 
 Open **Share** of a session, a project or all of Pi, type an email at the top and choose a role. No email is sent: tell them to sign in at your hub.

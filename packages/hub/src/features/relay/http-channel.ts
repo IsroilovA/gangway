@@ -3,7 +3,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CLOSE, Inflow, Outflow, PART_BYTES } from "@gangway/protocol";
 import { answerHeaders } from "./headers.ts";
-import type { Holder, Link, Opening } from "./link.ts";
+import type { Link } from "./link.ts";
+import type { Carried } from "./relay.ts";
 
 /** Why a request got no answer of its host's. */
 export type Unanswered = "busy" | "failed" | "silent";
@@ -14,7 +15,7 @@ const ANSWER_MS = 120_000;
 /** `fail` answers the browser in the host's place: only while nothing of the host's answer went out. */
 export function carryRequest(
 	link: Link,
-	{ opening, holder }: { readonly opening: Opening; readonly holder: Holder },
+	{ opening, holder, framer }: Carried,
 	{ request, response }: { readonly request: IncomingMessage; readonly response: ServerResponse },
 	fail: (why: Unanswered) => void,
 ): void {
@@ -51,7 +52,7 @@ export function carryRequest(
 	const channel = link.openHttp(opening, holder, {
 		response: ({ status, headers }) =>
 			write(() => {
-				const kept = response.headersSent ? undefined : answerHeaders(headers, whose);
+				const kept = response.headersSent ? undefined : answerHeaders(headers, whose, framer);
 				if (kept === undefined) return end("failed");
 				clearTimeout(timer);
 				// An answer longer or shorter than it says would run into the next one on the same connection.

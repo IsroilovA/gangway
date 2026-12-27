@@ -7,7 +7,7 @@ import { Attempts } from "../src/core/attempts.ts";
 import { addressOf, pathAt, placeOf } from "../src/core/places.ts";
 import { hashOf } from "../src/core/random.ts";
 import { matched } from "../src/core/route.ts";
-import { isFromOwnPage, isOwnSocket, isPageLoad, mayLeave } from "../src/core/sender.ts";
+import { isFromOwnPage, isOwnSocket, loadsInto, mayLeave } from "../src/core/sender.ts";
 import { countedAs } from "../src/core/visitor.ts";
 import { Tickets } from "../src/features/door/tickets.ts";
 import type { Host } from "../src/features/hosts/hosts.ts";
@@ -68,9 +68,28 @@ describe("rule 4: which page may ask", () => {
 	it("a page being loaded, from anywhere, but not into a frame", () => {
 		expect(get({ "sec-fetch-site": "cross-site", ...load })).toBe(true);
 		expect(get({ "sec-fetch-site": "same-site", ...load })).toBe(true);
-		expect(get({ "sec-fetch-site": "same-site", ...load, "sec-fetch-dest": "iframe" })).toBe(false);
 		// Through a service worker.
 		expect(get({ "sec-fetch-site": "none", ...load, "sec-fetch-dest": "empty" })).toBe(true);
+	});
+
+	it("a page being loaded into a frame, only where the hub shows one, and from its own domain", () => {
+		const framed = (site: string, dest = "iframe") =>
+			[true, false].map((shown) =>
+				isFromOwnPage(
+					{ method: "GET", headers: { "sec-fetch-site": site, ...load, "sec-fetch-dest": dest } as never },
+					here,
+					shown,
+				),
+			);
+		expect(framed("same-site")).toEqual([true, false]);
+		expect(framed("cross-site")).toEqual([false, false]);
+		for (const dest of ["frame", "embed", "object", "fencedframe"])
+			expect(framed("same-site", dest), dest).toEqual([false, false]);
+		// It is a page load and nothing more.
+		for (const more of [{ "sec-fetch-mode": "cors" }, { origin: "https://vps.example.com" }]) {
+			const headers = { "sec-fetch-site": "same-site", ...load, "sec-fetch-dest": "iframe", ...more };
+			expect(isFromOwnPage({ method: "GET", headers: headers as never }, here, true)).toBe(false);
+		}
 	});
 
 	it("no other page, not even one of the same domain", () => {
@@ -104,9 +123,9 @@ describe("rule 4: which page may ask", () => {
 	});
 
 	it("an old browser's page load is told by what it accepts", () => {
-		expect(isPageLoad({ method: "GET", headers: { accept: "text/html,*/*" } })).toBe(true);
-		expect(isPageLoad({ method: "GET", headers: { accept: "*/*" } })).toBe(false);
-		expect(isPageLoad({ method: "POST", headers: { accept: "text/html" } })).toBe(false);
+		expect(loadsInto({ method: "GET", headers: { accept: "text/html,*/*" } })).toBe("tab");
+		expect(loadsInto({ method: "GET", headers: { accept: "*/*" } })).toBeUndefined();
+		expect(loadsInto({ method: "POST", headers: { accept: "text/html" } })).toBeUndefined();
 	});
 });
 
@@ -177,11 +196,13 @@ describe("a host's answer", () => {
 		expect(answerHeaders([], "pi")).toContainEqual(["cache-control", "private"]);
 	});
 
-	it("adds to Pi's own policy that no other page frames it", () => {
-		const policies = answerHeaders([["Content-Security-Policy", "default-src 'self'"]], "pi")?.filter(
-			([name]) => name.toLowerCase() === "content-security-policy",
-		);
-		expect(policies?.map(([, value]) => value)).toEqual(["default-src 'self'", "frame-ancestors 'self'"]);
+	it("adds to its own policy who may frame it: the host itself, and the one the hub names", () => {
+		const policies = (framer?: string) =>
+			answerHeaders([["Content-Security-Policy", "default-src 'self'"]], "pi", framer)
+				?.filter(([name]) => name.toLowerCase() === "content-security-policy")
+				.map(([, value]) => value);
+		expect(policies()).toEqual(["default-src 'self'", "frame-ancestors 'self'"]);
+		expect(policies("https://hub.example.com")?.[1]).toBe("frame-ancestors 'self' https://hub.example.com");
 	});
 
 	it("is none when it gives two lengths, or one that is no number", () => {

@@ -4,10 +4,13 @@ import type { OpenPi } from "@gangway/protocol";
 import type { Me } from "../../../core/access.ts";
 import { wordsFor } from "../../../core/web/ask.ts";
 import { useAsked } from "../../../core/web/use-asked.ts";
+import { appAt } from "../../app/contract.ts";
 import { EnterCode } from "../../hosts/web/enter-code.tsx";
 import { HostList } from "../../hosts/web/host-list.tsx";
 
 const LOOK_MS = 1_000;
+/** From a home screen: there a Pi's own address would open another browser. */
+const isApp = matchMedia("(display-mode: standalone)").matches;
 
 export const path = "/";
 export const tab = "Pis";
@@ -35,6 +38,7 @@ export function Page({ me }: { readonly me: Me }) {
 								: undefined
 						}
 						hosts={list}
+						leadsTo={isApp ? appAt : undefined}
 						stale={error !== undefined}
 					/>
 					{me.owner ? (

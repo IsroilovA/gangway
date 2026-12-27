@@ -3,15 +3,16 @@
 import type { IncomingMessage } from "node:http";
 import { type Answer, refusal } from "../../core/answer.ts";
 import { note } from "../../core/note.ts";
-import { isPageLoad } from "../../core/sender.ts";
+import { loadsInto } from "../../core/sender.ts";
 import type { Failure } from "./relay.ts";
 
 const STATUS: Readonly<Record<Failure, number>> = { malformed: 400, offline: 503, busy: 503, failed: 502, silent: 504 };
 
 /** `name`: the host's. */
 export function failure(why: Failure, name: string, request: IncomingMessage, hub: string): Answer {
-	if (!isPageLoad({ method: request.method ?? "", headers: request.headers })) return refusal(STATUS[why], why);
-	const act = { text: "Your Pis", to: hub };
+	if (loadsInto({ method: request.method ?? "", headers: request.headers }) === undefined)
+		return refusal(STATUS[why], why);
+	const act = { text: "Your Pis", hub };
 	return why === "offline"
 		? note(
 				{

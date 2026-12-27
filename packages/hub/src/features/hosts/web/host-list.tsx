@@ -17,13 +17,15 @@ type Props = {
 	readonly hosts: readonly Listed[];
 	/** The hub went silent: what it last said may be over. */
 	readonly stale: boolean;
+	/** What a Pi's address opens as, if not itself. */
+	readonly leadsTo?: ((address: string) => string) | undefined;
 	/** For the owner alone. `removing`: what is lost by it. */
 	readonly changes?: { readonly removing: ReactNode; readonly onChanged: () => void } | undefined;
 };
 
 type Changing = { readonly how: "rename" | "remove"; readonly host: Listed };
 
-export function HostList({ hosts, stale, changes }: Props) {
+export function HostList({ hosts, stale, leadsTo = (address) => address, changes }: Props) {
 	const [changing, setChanging] = useState<Changing>();
 	const close = () => {
 		setChanging(undefined);
@@ -34,7 +36,11 @@ export function HostList({ hosts, stale, changes }: Props) {
 			<ul className="list">
 				{hosts.map((host) => (
 					<li className="row" key={host.id}>
-						<Named host={host} status={stale ? "unknown" : host.online ? "online" : "offline"} />
+						<Named
+							href={host.address && leadsTo(host.address)}
+							name={host.name}
+							status={stale ? "unknown" : host.online ? "online" : "offline"}
+						/>
 						{changes === undefined ? null : (
 							<Menu label={`More for ${host.name}`}>
 								<button
@@ -75,7 +81,15 @@ export function HostList({ hosts, stale, changes }: Props) {
 const STATUS = { online: "Online", offline: "Offline", unknown: "Unknown" } as const;
 
 /** Online is the usual, and only a dot to those who see it. */
-function Named({ host: { name, address }, status }: { readonly host: Listed; readonly status: keyof typeof STATUS }) {
+function Named({
+	name,
+	href,
+	status,
+}: {
+	readonly name: string;
+	readonly href: string | undefined;
+	readonly status: keyof typeof STATUS;
+}) {
 	const what = (
 		<>
 			<span className="dot" />
@@ -83,12 +97,12 @@ function Named({ host: { name, address }, status }: { readonly host: Listed; rea
 			<span className={status === "online" ? "unseen" : "row-more"}>{STATUS[status]}</span>
 		</>
 	);
-	return address === undefined ? (
+	return href === undefined ? (
 		<div className="row-main" data-status={status}>
 			{what}
 		</div>
 	) : (
-		<a className="row-main" data-status={status} href={address}>
+		<a className="row-main" data-status={status} href={href}>
 			{what}
 		</a>
 	);

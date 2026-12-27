@@ -37,30 +37,17 @@ type Parts = {
 	/** What a host calls the guest with this email, if it lets them in. */
 	readonly guestAt: (host: string, email: string) => string | undefined;
 	readonly door: Door;
+	/** Pi's own icons and manifest, the same for every Pi: they name none to a stranger. */
+	readonly homeScreen: ReadonlyMap<string, Answer>;
 };
 
-/**
- * What browsers read to put a Pi on a phone's home screen. They ask without cookies, so it is the hub's, and names no
- * Pi to a stranger.
- */
-const MANIFEST = {
-	name: "Pi",
-	short_name: "Pi",
-	start_url: "/",
-	scope: "/",
-	display: "standalone",
-	// Pi's own files.
-	icons: ["192", "512"].map((size) => ({
-		src: `/icons/icon-${size}.png`,
-		sizes: `${size}x${size}`,
-		type: "image/png",
-	})),
-};
+/** Beside the hub's pages, once they are built: Pi's own icons and manifest. */
+export const PI_HOME_SCREEN_FOLDER = "pi";
 
 /** Someone at a Pi. `as`: whom the Pi is told they are. */
 type Guest = Visitor & { readonly host: Host; readonly as: Principal };
 
-export function createVisits({ settings, hosts, relay, addressFor, signIn, guestAt, door }: Parts) {
+export function createVisits({ settings, hosts, relay, addressFor, signIn, guestAt, door, homeScreen }: Parts) {
 	/** The rule, with what it asks about. */
 	const may = (person: Person, host: Host) => mayOpen(person, host, guestAt(host.id, person.email));
 
@@ -96,6 +83,7 @@ export function createVisits({ settings, hosts, relay, addressFor, signIn, guest
 			},
 		},
 		holder: { who: person.email, stands: () => door.stands(visit) },
+		framer: settings.hub,
 	});
 
 	/**
@@ -111,10 +99,11 @@ export function createVisits({ settings, hosts, relay, addressFor, signIn, guest
 	/** What the hub answers itself at a Pi's address, or whom to carry it for. */
 	const entry = (label: string, request: IncomingMessage): Answer | Guest => {
 		const { pathname } = new URL(request.url ?? "/", addressFor(label));
-		if (pathname === "/manifest.webmanifest") return json(MANIFEST);
+		const file = homeScreen.get(pathname);
+		if (file !== undefined) return file;
 		if (pathname.startsWith(INVITE_PATH)) return invitePage(settings.hub);
 		if (pathname === LEAVE_PATH) return leave(door.visitor(label, request), request);
-		const entered = door.enter(label, request);
+		const entered = door.enter(label, request, true);
 		if (!("status" in entered) && pathname === PIS_PATH)
 			return json({ hub: settings.hub, pis: openTo(entered.person) } satisfies OpenPis);
 		return "status" in entered ? entered : (guestOf(label, entered) ?? refusal(401, "no_visit"));

@@ -1,6 +1,5 @@
 // Rule 4 in a real browser, as on a real domain. To a browser, all addresses at `example.com` are one site: it sends the
-// cookies of one Pi along with what a page of another asks. At `*.localhost` it doesn't, so attacks there look stopped
-// that nobody stopped. Here `*.example.com` leads to this computer, over https with a certificate made for the test.
+// cookies of one Pi along with what a page of another asks. Here `*.example.com` leads to this computer, over https with a certificate made for the test.
 
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -118,6 +117,8 @@ afterAll(async () => {
 	front?.close();
 });
 
+/** Into a frame, which the hub does itself. Who may see it, the browser is told with the answer. */
+const PAGE_LOAD = "/form-get";
 const ATTACKS = ["/fetch", "/no-cors", "/post", "/image", "/form-get", "/form-post", "/socket"];
 
 /** All the ways a page has to ask something of another address, each at a path of its own. */
@@ -157,6 +158,23 @@ async function attack(from: Page, origin: string): Promise<void> {
 
 const mac = (path: string) => hub.at("mac") + path;
 
+/** What a frame in `from` shows of `url`. */
+async function framedIn(from: Page, url: string): Promise<string> {
+	const frame = await from.evaluateHandle(async (url) => {
+		const frame = document.createElement("iframe");
+		const loaded = new Promise((resolve) => {
+			frame.onload = resolve;
+		});
+		frame.src = url;
+		document.body.append(frame);
+		await loaded;
+		return frame;
+	}, url);
+	const shown = await (await frame.contentFrame())?.evaluate(() => document.body.innerText);
+	await frame.evaluate((frame) => frame.remove());
+	return shown ?? "";
+}
+
 describe("rule 4: a page of one Pi", () => {
 	it("is of the same site as another, so its requests carry the owner's cookies", async () => {
 		await page.evaluate(
@@ -167,38 +185,16 @@ describe("rule 4: a page of one Pi", () => {
 		expect(crossed.get("/proof")).toMatchObject({ site: "same-site", withVisit: true });
 	});
 
-	it("gets nothing to another Pi", async () => {
+	it("gets nothing to another Pi but a page load, which any link may", async () => {
 		reached.length = 0;
 		await attack(page, hub.at("mac"));
-		expect(reached).toEqual([]);
-		for (const path of ATTACKS) expect(crossed.get(path), path).toMatchObject({ withVisit: true, status: 403 });
+		expect(reached).toEqual([`GET ${PAGE_LOAD}?`]);
+		for (const path of ATTACKS)
+			expect(crossed.get(path), path).toMatchObject({ withVisit: true, status: path === PAGE_LOAD ? 200 : 403 });
 	});
 
-	it("shows no other Pi in a frame, even where that Pi's own service worker would let it", async () => {
-		const own = await page.context().newPage();
-		await own.goto(mac("/"));
-		await own.evaluate(async () => {
-			await navigator.serviceWorker.register("/sw.js");
-			await navigator.serviceWorker.ready;
-		});
-		reached.length = 0;
-		await page.evaluate(async (url) => {
-			const frame = document.createElement("iframe");
-			frame.id = "framed";
-			const loaded = new Promise((resolve) => {
-				frame.onload = resolve;
-			});
-			frame.src = url;
-			document.body.append(frame);
-			await loaded;
-		}, mac("/framed"));
-		// It got as far as the Pi: only what the hub adds to the answer stops it.
-		expect(reached).toEqual(["GET /framed"]);
-		const frame = await (await page.$("#framed"))?.contentFrame();
-		expect(await frame?.evaluate(() => document.body.innerText)).not.toContain("the page of mac");
-		// So that what follows meets the hub itself.
-		await own.evaluate(async () => (await navigator.serviceWorker.ready).unregister());
-		await own.close();
+	it("shows no other Pi in a frame", async () => {
+		expect(await framedIn(page, mac("/framed"))).not.toContain("the page of mac");
 	});
 
 	it("does nothing at the hub, and signs nobody out", async () => {
@@ -249,11 +245,15 @@ describe("rule 4: a dev server's page, with the owner signed in at the hub and a
 			crossed.clear();
 			reached.length = 0;
 			await attack(site, origin);
-			expect(reached, origin).toEqual([]);
+			const isMac = origin === hub.at("mac");
+			expect(reached, origin).toEqual(isMac ? [`GET ${PAGE_LOAD}?`] : []);
 			for (const path of ATTACKS) {
 				expect(crossed.get(path)?.cookies, `${origin}${path}`).toContain(cookie);
+				// Nothing is at these paths of the hub's, and what loads one into a frame is told to leave it.
+				if (path === PAGE_LOAD && !origin.includes("//fwd--")) continue;
 				expect([403, 404], `${origin}${path}`).toContain(crossed.get(path)?.status);
 			}
+			expect(await framedIn(site, origin), origin).not.toMatch(/the page of|the hub's page/);
 		}
 	});
 
@@ -322,10 +322,11 @@ describe("rule 4: a published page, with the owner signed in at the hub and at t
 			crossed.clear();
 			reached.length = 0;
 			await attack(site, origin);
-			expect(reached).toEqual([]);
+			expect(reached).toEqual(origin === hub.at("mac") ? [`GET ${PAGE_LOAD}?`] : []);
 			for (const path of ATTACKS) {
 				const asked = crossed.get(path);
 				expect(asked?.cookies, `${origin}${path}`).toContain(cookie);
+				if (path === PAGE_LOAD && origin !== mine.address) continue;
 				// There is nothing at these paths, at the hub and the page. The real ones follow.
 				expect([403, 404], `${origin}${path}`).toContain(asked?.status);
 			}
@@ -390,21 +391,67 @@ describe("rule 4: a published page, with the owner signed in at the hub and at t
 	});
 
 	it("shows none of them in a frame", async () => {
-		for (const url of [hub.settings.hub, mac("/"), mine.address]) {
-			const text = await site.evaluate(async (src) => {
-				const frame = document.createElement("iframe");
-				const loaded = new Promise((resolve) => {
-					frame.onload = resolve;
-				});
-				frame.src = src;
-				document.body.append(frame);
-				await loaded;
-				// Of another address, so not to be read from here either way.
-				return frame.contentDocument?.body.innerText ?? "";
-			}, url);
-			expect(text).toBe("");
+		for (const url of [hub.settings.hub, mac("/"), mine.address])
+			expect(await framedIn(site, url), url).not.toMatch(/the page of mac|for me alone|the hub's page/);
+	});
+});
+
+describe("the hub's frame", () => {
+	let app: Page;
+	let open: PageInfo;
+	let mine: PageInfo;
+
+	beforeAll(async () => {
+		const host = await connectHost(hub, await ownerBrowser(hub), "printer");
+		open = await publish(hub, host, { public: true });
+		mine = await publish(hub, host);
+		// A browser that was at no Pi yet.
+		app = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+		await app.goto(await makeOwnerLink(hub.settings));
+		await app.goto(`${hub.settings.hub}/app`);
+	});
+
+	it("lets someone in at each Pi, and shows it", async () => {
+		for (const name of ["mac", "vps"]) expect(await framedIn(app, hub.at(name))).toContain(`the page of ${name}`);
+		expect(crossed.get("/")).toMatchObject({ site: "same-site", withVisit: false });
+	});
+
+	it("shows no dev server and no published page, not even one they may open", async () => {
+		for (const address of [hub.at("fwd--vps--shop"), mine.address, open.address]) {
+			await page.goto(address);
+			expect(await page.locator("body").innerText()).toMatch(/the page of vps|hello/);
+			expect(await framedIn(app, address), address).not.toMatch(/the page of vps|hello/);
 		}
-		const shown = await Promise.all(site.frames().map((frame) => frame.evaluate(() => document.body.innerText)));
-		expect(shown.join()).not.toMatch(/the page of mac|for me alone|Pis/);
+	});
+
+	it("shows nobody else: the browser doesn't even ask", async () => {
+		const refused = await app.evaluate(async () => {
+			const told = new Promise<string>((resolve) => {
+				addEventListener("securitypolicyviolation", ({ effectiveDirective, blockedURI }) =>
+					resolve(`${effectiveDirective} ${blockedURI}`),
+				);
+			});
+			const frame = document.createElement("iframe");
+			frame.src = "https://provider.example.org/sign-in";
+			document.body.append(frame);
+			return told;
+		});
+		expect(refused).toMatch(/^frame-src https:\/\/provider\.example\.org/);
+	});
+
+	it("is on that page of the hub's alone", async () => {
+		await app.goto(hub.settings.hub);
+		expect(await framedIn(app, hub.at("mac"))).not.toContain("the page of mac");
+		await app.goto(`${hub.settings.hub}/app`);
+	});
+
+	it("is left for the hub's own page, on top, once someone is signed out", async () => {
+		await app.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
+		await app.evaluate((url) => {
+			const frame = document.createElement("iframe");
+			frame.src = url;
+			document.body.append(frame);
+		}, hub.at("mac"));
+		await app.waitForURL(`${hub.settings.hub}/sign-in?next=%2Fapp`);
 	});
 });

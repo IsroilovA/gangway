@@ -57,8 +57,11 @@ const NOT_ANSWERED = new Set([
 	"surrogate-control",
 ]);
 
-/** A host's answer headers as the browser gets them. `undefined`: its length is none, or two. */
-export function answerHeaders(headers: Headers, whose: Whose): Headers | undefined {
+/**
+ * A host's answer headers as the browser gets them. `undefined`: its length is none, or two. `framer`: who
+ * besides the host itself may show it in a frame.
+ */
+export function answerHeaders(headers: Headers, whose: Whose, framer?: string): Headers | undefined {
 	const named = namedByConnection(headers);
 	const kept = headers
 		.filter(([name]) => !NOT_ANSWERED.has(name.toLowerCase()) && !named.has(name.toLowerCase()))
@@ -69,8 +72,11 @@ export function answerHeaders(headers: Headers, whose: Whose): Headers | undefin
 	const lengths = kept.filter(([name]) => name.toLowerCase() === "content-length");
 	if (lengths.length > 1 || lengths.some(([, value]) => !/^\d+$/.test(value))) return undefined;
 	if (!kept.some(([name]) => name.toLowerCase() === "cache-control")) kept.push(["cache-control", "private"]);
-	// Beside Pi's own policy, which it only narrows: no page of another Pi shows this one in a frame.
-	kept.push(["content-security-policy", "frame-ancestors 'self'"]);
+	// Beside the host's own policy, which it only narrows: no page of another Pi shows this one in a frame.
+	kept.push([
+		"content-security-policy",
+		["frame-ancestors 'self'", ...(framer === undefined ? [] : [framer])].join(" "),
+	]);
 	return kept;
 }
 

@@ -241,7 +241,8 @@ class Link {
 			return;
 		}
 		const local = `${target.host}:${target.port}`;
-		const headers = message.forward === undefined ? mark.headers(message, local) : programHeaders(message, local);
+		const headers =
+			message.forward === undefined ? mark.headers(message, local, membership.hub) : programHeaders(message, local);
 		const carried = { open: message, headers, ...target };
 		try {
 			const at = { url: this.#at(channelPath(membership.host, id)), secret: membership.secret };

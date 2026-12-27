@@ -16,7 +16,7 @@ function heard(principal: Principal, claimed: readonly (readonly [string, string
 		public_origin: "https://mac.example.com",
 		request: { method: "GET", path: "/", headers: claimed },
 	};
-	const headers = new Headers(new Mark().headers(open, "127.0.0.1:1"));
+	const headers = new Headers(new Mark().headers(open, "127.0.0.1:1", "https://hub.example.com"));
 	return source.identityOf({ headers } as unknown as HttpRequest);
 }
 

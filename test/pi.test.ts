@@ -10,7 +10,7 @@ import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { freePort } from "../scripts/local/free-port.ts";
 import { type Stack, startStack } from "../scripts/local/stack.ts";
-import { startBrowser } from "./support/browser.ts";
+import { startApp, startBrowser } from "./support/browser.ts";
 import { arrived, connectPi, prove, signIn } from "./support/person.ts";
 
 let stack: Stack;
@@ -186,6 +186,171 @@ describe("several Pis", () => {
 	});
 });
 
+describe("the hub on a phone's home screen", () => {
+	let app: Page;
+	const pi = () => app.frameLocator("iframe");
+	/** Waits until the app shows the Pi at `address`, and is still the app. */
+	const shows = async (address: string) => {
+		await expect.poll(() => app.frames()[1]?.url(), { timeout: 30_000 }).toMatch(new RegExp(`^${address}/(?!_)`));
+		await pi().locator("[data-gangway-switcher]").waitFor();
+		expect(app.url()).toBe(`${stack.hub}/app`);
+	};
+	const last = () => app.evaluate(() => JSON.parse(localStorage.getItem("last") ?? "{}").url);
+	const pick = async (name: string) => {
+		await pi().locator("[data-gangway-switcher]").tap();
+		await pi().locator(`[data-gangway-pi="${name}"]`).tap();
+	};
+
+	beforeAll(async () => {
+		app = await startApp(`${stack.hub}/app`);
+	});
+	afterAll(async () => {
+		await app?.context().close();
+	});
+
+	it("shows the list where nothing was open yet, and a Pi inside the app", async () => {
+		await signIn(app);
+		await app.waitForURL(`${stack.hub}/`);
+		expect(await app.evaluate(() => matchMedia("(display-mode: standalone)").matches)).toBe(true);
+		await app.getByRole("link", { name: /Test Pi/ }).tap();
+		await shows(PI());
+	});
+
+	it("is left neither by switching nor by going back", async () => {
+		await pick("Server");
+		await shows(VPS());
+		await app.evaluate(() => history.back());
+		await shows(PI());
+	});
+
+	it("comes back to the page that was open, and has the clipboard at every Pi", async () => {
+		await pick("Server");
+		await shows(VPS());
+		await pick("Test Pi");
+		await shows(PI());
+		await pi().getByRole("button", { name: "Coding" }).tap();
+		await pi().getByRole("textbox", { name: "Message" }).waitFor();
+		const { pathname, search } = new URL(away.url());
+		await app.frames()[1]?.evaluate((to) => location.assign(to), pathname + search);
+		await pi().getByRole("heading", { name: "hello from away" }).waitFor();
+		await expect.poll(last).toBe(away.url());
+		await app.goto(`${stack.hub}/app`);
+		await shows(PI());
+		await pi().getByRole("heading", { name: "hello from away" }).waitFor();
+		await pick("Server");
+		await shows(VPS());
+		const copied = await app.frames()[1]?.evaluate(() => navigator.clipboard.writeText("x").then(() => "copied"));
+		expect(copied).toBe("copied");
+		await pick("Test Pi");
+		await shows(PI());
+	});
+
+	it("leaves Pi's message field above the keyboard", async () => {
+		await pi().getByRole("button", { name: "Coding" }).tap();
+		await app.setViewportSize({ width: 390, height: 480 });
+		const field = pi().getByRole("textbox", { name: "Message" });
+		await expect.poll(() => app.frames()[1]?.evaluate(() => innerHeight)).toBe(480);
+		const box = await field.boundingBox();
+		expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThan(480);
+		await app.setViewportSize({ width: 390, height: 844 });
+	});
+
+	it("is as dark as the Pi in it all around, from the start", async () => {
+		const theme = async (from: string, to: string) => {
+			await pi()
+				.getByRole("button", { name: new RegExp(`Theme.*${from}`) })
+				.tap();
+			await pi().getByText(to, { exact: true }).last().tap();
+		};
+		const around = () =>
+			app.evaluate(() => [
+				getComputedStyle(document.body).backgroundColor,
+				...[...document.querySelectorAll<HTMLMetaElement>("meta[name=theme-color]")].map(({ content }) => content),
+			]);
+		const dark = ["rgb(27, 27, 27)", "#1b1b1b", "#1b1b1b"];
+		await app.frames()[1]?.evaluate(() => location.assign("/?modal=pi.chrome.me/preferences"));
+		await theme("System", "Dark");
+		await expect.poll(around).toEqual(dark);
+		// Before the Pi says anything.
+		const held = await app.context().newPage();
+		await held.route(`${PI()}/**`, () => {});
+		await held.goto(`${stack.hub}/app`);
+		await expect
+			.poll(() => held.evaluate(() => getComputedStyle(document.body).backgroundColor))
+			.toBe("rgb(27, 27, 27)");
+		await held.close();
+		await theme("Dark", "System");
+		await expect.poll(around).toEqual(["rgb(252, 252, 252)", "#fcfcfc", "#1b1b1b"]);
+	});
+
+	it("takes the word of a Pi's page in its frame alone", async () => {
+		const before = await last();
+		await app.evaluate(
+			async ({ pi, hub }) => {
+				const own = document.querySelector("iframe")?.contentWindow ?? null;
+				const data = { channel: "pi-host", message: { version: 1, kind: "route", key: "/w/planted" } };
+				for (const [source, origin] of [
+					[own, "https://evil.example"],
+					[own, hub],
+					[own, "null"],
+					[window, pi],
+					[null, pi],
+				] as const)
+					dispatchEvent(new MessageEvent("message", { source, origin, data }));
+				// Whoever isn't known is looked up at the hub.
+				await new Promise((resolve) => setTimeout(resolve, 500));
+			},
+			{ pi: PI(), hub: stack.hub },
+		);
+		expect(await last()).toBe(before);
+		// The same words count from where they should come.
+		await app.evaluate((origin) => {
+			const source = document.querySelector("iframe")?.contentWindow ?? null;
+			const data = { channel: "pi-host", message: { version: 1, kind: "route", key: "/w/meant" } };
+			dispatchEvent(new MessageEvent("message", { source, origin, data }));
+		}, PI());
+		await expect.poll(last).toBe(`${PI()}/w/meant`);
+	});
+
+	it("leads to the hub's own page on top, and signs out there", async () => {
+		await app.goto(`${stack.hub}/app?${new URLSearchParams({ show: PI() })}`);
+		await shows(PI());
+		await pi().locator("[data-gangway-switcher]").tap();
+		await pi().locator("[data-gangway-to-hub]").tap();
+		await app.waitForURL(`${stack.hub}/`);
+		await app.getByRole("button", { name: "owner@example.com" }).tap();
+		await app.getByRole("button", { name: "Sign out", exact: true }).tap();
+		await app.waitForURL(`${stack.hub}/sign-in`);
+		await app.goto(`${stack.hub}/app`);
+		await signIn(app);
+		await shows(PI());
+	});
+
+	it("asks on top to sign in when that ended elsewhere, and then shows the same Pi", async () => {
+		const elsewhere = await app.context().newPage();
+		await elsewhere.goto(stack.hub);
+		await elsewhere.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
+		await elsewhere.close();
+		await app.waitForURL(`${stack.hub}/sign-in?next=%2Fapp`);
+		expect(app.frames().length).toBe(1);
+		await signIn(app);
+		await shows(PI());
+	});
+
+	it("shows inside why a Pi doesn't open, with a way to the others, and the Pi once it is back", async () => {
+		stack.pis[1]?.run("stop");
+		await pick("Server");
+		await pi().getByText("Server is offline").waitFor({ timeout: 60_000 });
+		expect(app.url()).toBe(`${stack.hub}/app`);
+		await pi().getByRole("link", { name: "Your Pis" }).tap();
+		await app.waitForURL(`${stack.hub}/`);
+		await app.getByRole("link", { name: /Server/ }).tap();
+		await pi().getByText("Server is offline").waitFor({ timeout: 60_000 });
+		stack.pis[1]?.run("start");
+		await shows(VPS());
+	});
+});
+
 describe("a page an agent publishes", () => {
 	let session: Page;
 	/** Someone who has the link and nothing else. */
@@ -220,7 +385,7 @@ describe("a page an agent publishes", () => {
 
 	it("opens without a sign-in when it was asked to be public, with its image, second page and file", async () => {
 		const said = await ask("publish a public page");
-		address = /http:\/\/page--\w+\.localhost:\d+/.exec(said)?.[0] ?? said;
+		address = /http:\/\/page--\w+\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said;
 		await stranger.goto(address);
 		await stranger.getByText("First edition").waitFor();
 		expect(await stranger.locator("img").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(
@@ -273,7 +438,7 @@ describe("a page an agent publishes", () => {
 		await list.getByText("No pages yet").waitFor();
 
 		const said = await ask("publish a public page");
-		await stranger.goto(/http:\/\/page--\w+\.localhost:\d+/.exec(said)?.[0] ?? said);
+		await stranger.goto(/http:\/\/page--\w+\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said);
 		await stranger.getByText("First edition").waitFor();
 		await list.getByRole("button", { name: "More for A trip to the sea" }).click();
 		await list.getByRole("button", { name: "Delete" }).click();

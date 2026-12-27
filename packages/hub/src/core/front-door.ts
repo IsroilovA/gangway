@@ -11,14 +11,14 @@ import {
 import type { Duplex } from "node:stream";
 import { parsed } from "@gangway/protocol";
 import { type Access, type Caller, judge, type Person } from "./access.ts";
-import { type Answer, redirect, refusal } from "./answer.ts";
+import { type Answer, outOfFrame, redirect, refusal } from "./answer.ts";
 import { Attempts } from "./attempts.ts";
 import { readBody } from "./body.ts";
 import type { Feature } from "./feature.ts";
 import type { Log } from "./log.ts";
 import { addressOf, type Place, placeOf } from "./places.ts";
 import { matched, type Route, type SocketRoute, type Upgrade } from "./route.ts";
-import { isFromOwnPage, isOwnSocket, isPageLoad } from "./sender.ts";
+import { isFromOwnPage, isOwnSocket, isPageLoad, loadsInto } from "./sender.ts";
 import type { Settings } from "./settings.ts";
 import { refuseUpgrade } from "./upgrade.ts";
 import { visitorOf } from "./visitor.ts";
@@ -76,6 +76,8 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 			return params === undefined ? [] : [{ route, params }];
 		});
 		const found = here.find(({ route }) => route.method === request.method);
+		const framed = loadsInto({ method: request.method ?? "", headers: request.headers }) === "frame";
+		if (framed && found?.route.framed !== true) return outOfFrame;
 		if (found === undefined) {
 			// Someone who mistyped an address, or followed an old one, gets to the start.
 			if (here.length === 0 && isPageLoad({ method: request.method ?? "", headers: request.headers }))
@@ -87,6 +89,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 		const { cookies, ...caller } = await callerOf(route.access, request.headers);
 		const verdict = judge(route.access, caller, params.host);
 		if (verdict !== "allow") {
+			if (framed) return outOfFrame;
 			const loads = isPageLoad({ method: route.method, headers: request.headers });
 			// A page of the owner's leads a guest to their own.
 			if (verdict === "forbidden") return loads ? redirect("/") : refusal(403, "forbidden");
@@ -188,16 +191,17 @@ function maySend(route: Route, request: IncomingMessage, hub: string): boolean {
 	if (route.access === "host" || route.access === "pi") return true;
 	if (route.access === "public" && request.headers.origin === undefined)
 		return isFromOwnPage({ ...sent, method: "GET" }, hub);
-	return isFromOwnPage(sent, hub);
+	return isFromOwnPage(sent, hub, route.framed);
 }
 
-/** What an answer of the hub's own says, unless it says otherwise: its pages run only its own code, in no frame. */
+/** The hub's pages run only its own code, in no frame. */
+export const PAGE_POLICY =
+	"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+/** What an answer of the hub's own says, unless it says otherwise. */
 const SAFE_HEADERS: readonly (readonly [string, string])[] = [
-	[
-		"content-security-policy",
-		"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; " +
-			"base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-	],
+	["content-security-policy", PAGE_POLICY],
 	["cross-origin-opener-policy", "same-origin"],
 	["cross-origin-resource-policy", "same-origin"],
 	["referrer-policy", "same-origin"],

@@ -28,7 +28,7 @@ Left out for a reason; don't add them unasked.
 - Invite links: everyone who comes in has a verified email.
 - Roles or a guest list at the hub: Pi has them, and two lists would drift apart.
 - A setting to trust a provider's emails: at the wrong one, anyone could be the owner.
-- Showing Pis in a frame: Safari's cookie rules, and more code.
+- A frame around Pis in a browser's tab: their own addresses do there. The app on a home screen needs one.
 - The hub inside the plugin: agents on that Pi could read its secrets.
 - Deploying from GitHub: whoever took over the account would have every Pi.
 - Effect, Next.js: Pi uses neither, and the hub is mostly a relay.

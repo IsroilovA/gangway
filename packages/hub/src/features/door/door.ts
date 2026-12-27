@@ -15,7 +15,7 @@ import type { Feature, Guarded, GuardedPlaces } from "../../core/feature.ts";
 import { addressOf, pathAt } from "../../core/places.ts";
 import { hashOf, newSecret } from "../../core/random.ts";
 import { type Route, route } from "../../core/route.ts";
-import { isFromOwnPage, isPageLoad } from "../../core/sender.ts";
+import { isFromOwnPage, loadsInto } from "../../core/sender.ts";
 import type { Settings } from "../../core/settings.ts";
 import type { SignIn } from "../sign-in/index.ts";
 import { noSuchPage, oldLinkPage } from "./pages.ts";
@@ -49,17 +49,20 @@ export class Door {
 		this.#guarded = guarded;
 	}
 
-	/** Lets a request at `label` in, or answers it. */
-	enter(label: string, request: IncomingMessage): Answer | Visitor {
+	/** Lets a request at `label` in, or answers it. `framed`: the hub shows such addresses in its frame. */
+	enter(label: string, request: IncomingMessage, framed = false): Answer | Visitor {
 		const origin = addressOf(this.#settings, label);
 		const url = new URL(request.url ?? "/", origin);
 		if (url.pathname === TICKET_PATH) return this.#redeem(label, request, url.searchParams);
 		const sent = { method: request.method ?? "", headers: request.headers };
-		if (!isFromOwnPage(sent, origin)) return refusal(403, "wrong_page");
+		if (!isFromOwnPage(sent, origin, framed)) return refusal(403, "wrong_page");
 		const visitor = this.visitor(label, request);
 		if (visitor !== undefined) return visitor;
 		// 401 makes an open page of Pi's drop its sign-in and load again, which leads here.
-		return isPageLoad(sent) ? this.#toHub(label, pathAt(origin, request.url), request) : refusal(401, "no_visit");
+		const into = loadsInto(sent);
+		return into === "tab" || (into === "frame" && framed)
+			? this.#toHub(label, pathAt(origin, request.url), request)
+			: refusal(401, "no_visit");
 	}
 
 	/** Who a request at `label` comes from, if their visit stands. That a browser asks for something keeps its sign-in. */
@@ -88,6 +91,7 @@ export class Door {
 		method: "GET",
 		path: "/open",
 		access: "signed-in",
+		framed: true,
 		// Only so many tickets are kept: one person can't push out everyone else's.
 		limit: { times: 120, perMs: 60_000 },
 		handle: ({ person, query }) => {

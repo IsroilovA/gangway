@@ -77,7 +77,7 @@ describe("a guest", () => {
 		expect(JSON.parse((await bob.ask(url("/api/me"))).body)).toEqual({
 			email: BOB,
 			owner: false,
-			pages: ["/sign-in", "/"],
+			pages: ["/sign-in", "/", "/app"],
 		});
 		expect(JSON.parse((await owner.ask(url("/api/me"))).body).pages).toContain("/connect");
 		expect(await pis(bob)).toEqual(["Mac"]);

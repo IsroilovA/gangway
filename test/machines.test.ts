@@ -141,7 +141,7 @@ describe("a dev server", () => {
 				return void response.writeHead(302, { location: `http://localhost:${port}/` }).end();
 			// All of it first: a browser reads no answer while it still sends.
 			if (request.url === "/back") return void buffer(request).then((bytes) => response.end(bytes));
-			response.setHeader("set-cookie", ["mine=1; Domain=localhost", "__Host-visit=planted; Path=/; Secure"]);
+			response.setHeader("set-cookie", ["mine=1; Domain=gangway.localhost", "__Host-visit=planted; Path=/; Secure"]);
 			response.setHeader("content-type", "text/html");
 			response.end(`<!doctype html><h1>dev server</h1><pre>${JSON.stringify(request.headers)}</pre>`);
 		});
@@ -198,7 +198,7 @@ describe("a dev server", () => {
 
 	it("on the computer opens at an address of its own, for its owner alone", async () => {
 		const address = await ask(`open port ${port}`);
-		expect(address).toMatch(/^http:\/\/fwd--[a-z0-9-]+--[a-z0-9]+\.localhost:\d+$/);
+		expect(address).toMatch(/^http:\/\/fwd--[a-z0-9-]+--[a-z0-9]+\.gangway\.localhost:\d+$/);
 		await works(address);
 		await isShut(address);
 	});
@@ -208,7 +208,7 @@ describe("a dev server", () => {
 		await page.goto(`${PI()}/?app=pi.coding.app`);
 		await page.getByRole("button", { name: "New", exact: true }).click();
 		const address = await ask(`open port ${port}`, page);
-		expect(address).toMatch(/^http:\/\/fwd--test-pi--[a-z0-9]+\.localhost:\d+$/);
+		expect(address).toMatch(/^http:\/\/fwd--test-pi--[a-z0-9]+\.gangway\.localhost:\d+$/);
 		const opened = await works(address);
 		await isShut(address);
 		expect(await ask(`close port ${port}`, page)).toContain("closed");

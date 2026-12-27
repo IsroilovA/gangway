@@ -6,10 +6,12 @@ import { fileURLToPath } from "node:url";
 import { CLOSE } from "@gangway/protocol";
 import { openDatabase } from "./core/database.ts";
 import type { Feature } from "./core/feature.ts";
+import { homeScreenIn } from "./core/files.ts";
 import { createFrontDoor } from "./core/front-door.ts";
 import type { Log } from "./core/log.ts";
 import type { Settings } from "./core/settings.ts";
 import { webApp } from "./core/web-app.ts";
+import { createApp } from "./features/app/index.ts";
 import { Door } from "./features/door/door.ts";
 import { createForwards } from "./features/forwards/index.ts";
 import { createGuests } from "./features/guests/index.ts";
@@ -20,7 +22,7 @@ import { PI_ENV_FOLDER } from "./features/machines/script.ts";
 import { createPages } from "./features/pages/index.ts";
 import { createRelay } from "./features/relay/index.ts";
 import { createSignIn } from "./features/sign-in/index.ts";
-import { createVisits } from "./features/visits/index.ts";
+import { createVisits, PI_HOME_SCREEN_FOLDER } from "./features/visits/index.ts";
 
 export type Hub = {
 	/** Ends what is over by time alone. The hub does it by itself, every few seconds. */
@@ -70,6 +72,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		signIn,
 		guestAt: (host, email) => guests.idAt(host, email),
 		door,
+		homeScreen: homeScreenIn(join(webFolder, PI_HOME_SCREEN_FOLDER)),
 	});
 
 	const parts: readonly Feature[] = [
@@ -83,6 +86,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		createMachines({ settings, hosts, remove, addressFor, relay, programs: join(webFolder, PI_ENV_FOLDER) }),
 		createPages({ settings, database, hosts, door }),
 		createHome(visits.openTo),
+		createApp(settings),
 	];
 
 	const features = [...parts, webApp(webFolder, parts)];
