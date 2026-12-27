@@ -119,7 +119,7 @@ function through({ socket: path, ticket }: Way, token: string, events: Transport
 		// A close always follows.
 		socket.on("error", () => {});
 		socket.on("close", () => {
-			reject(new Error("gangway: the machine can't be reached now. It may be offline, or removed at the hub"));
+			reject(new Error("gangway: the machine can't be reached: it is offline, or was removed at the hub"));
 			if (open) events.end("the connection to the machine ended");
 		});
 	});

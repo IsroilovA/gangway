@@ -36,7 +36,12 @@ export function openChannel(
 			socket.terminate();
 		});
 		socket.on("error", (error: NodeJS.ErrnoException) =>
-			reject(cannot(`no machine: ${error.code ?? "the connection failed"}`, messages.message("hubGone"))),
+			reject(
+				cannot(
+					`the hub can't be reached (${error.code ?? "failed"}): try again later`,
+					messages.message("hubGone"),
+				),
+			),
 		);
 		socket.on("open", () => {
 			signal?.removeEventListener("abort", stop);
@@ -55,7 +60,12 @@ export function openChannel(
 			else socket.terminate();
 		});
 		socket.on("close", (code) => {
-			reject(cannot(`no machine: closed with ${code}`, messages.message("machineFailed")));
+			reject(
+				cannot(
+					`the machine can't be reached (closed with ${code}): try again later`,
+					messages.message("machineFailed"),
+				),
+			);
 			events.end(`the hub closed the connection to the machine (${code})`);
 		});
 	});
@@ -63,8 +73,7 @@ export function openChannel(
 
 /** What the hub's status says of a machine. */
 function refusal(status: number) {
-	const why = `no machine: the hub answered ${status}`;
-	if (status === 404) return cannot(why, messages.message("machineRemoved"));
-	if (status === 503) return cannot(why, messages.message("machineOffline"));
-	return cannot(why, messages.message("machineFailed"));
+	if (status === 404) return cannot("the machine was removed at the hub", messages.message("machineRemoved"));
+	if (status === 503) return cannot("the machine is offline: try again later", messages.message("machineOffline"));
+	return cannot(`the machine can't be reached (${status}): try again later`, messages.message("machineFailed"));
 }

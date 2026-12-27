@@ -68,13 +68,17 @@ export function serveDeviceForwards(host: FacetHost<PiRoamPrincipal>): void {
 		return {
 			rows: self.derive([stored], ([{ rows }]) => [...rows].sort((one, other) => one.port - other.port)),
 			open: async ({ port, name, opened }) => {
-				if (port === runtime.value.listening()?.port) throw cannot("Pi's own port", messages.message("ownPort"));
+				if (port === runtime.value.listening()?.port)
+					throw cannot("this is Pi's own port: forward another", messages.message("ownPort"));
 				const fresh: Row = { forward: newId(), port, name: name ?? "", opened };
 				let row = fresh;
 				await stored.change(({ rows }) => {
 					const there = rows.find((each) => each.port === port);
 					if (there === undefined && rows.length >= FORWARDS_MAX)
-						throw cannot("too many forwards", messages.message("tooManyForwards"));
+						throw cannot(
+							`${FORWARDS_MAX} ports are forwarded already: close one first`,
+							messages.message("tooManyForwards"),
+						);
 					if (there === undefined) rows.push(fresh);
 					else if (name !== undefined) there.name = name;
 					row = { ...(there ?? fresh) };

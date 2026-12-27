@@ -36,14 +36,13 @@ export async function readFolder(env: Files, path: string, context: Context): Pr
 		for (const entry of must(await env.listDir(folder.at, context))) {
 			const name = (folder.below + entry.name).normalize("NFC");
 			if (entry.name.startsWith(".")) leftOut.push(name);
-			else if (entry.kind === "symlink")
-				throw cannot(`${name} is a link. Put the file itself there: links aren't published`);
-			else if (!isPagePath(name)) throw cannot(`${JSON.stringify(name)} can't be a page's file: rename it`);
+			else if (entry.kind === "symlink") throw cannot(`${name} is a symlink: put the file itself there`);
+			else if (!isPagePath(name)) throw cannot(`${JSON.stringify(name)} can't be in a link: rename it`);
 			else if (entry.kind === "directory") folders.push({ at: entry.path, below: `${name}/` });
 			else files.push({ path: name, size: entry.size, at: entry.path });
 			// Also before the whole of a large folder is read, such as one with its dependencies.
 			if (files.length + folders.length + leftOut.length > PAGE_FILES_MAX)
-				throw cannot(`${path} has more than ${PAGE_FILES_MAX} files. Publish a folder with only the page's own`);
+				throw cannot(`${path} has more than ${PAGE_FILES_MAX} files: publish only the page's own`);
 		}
 	}
 	return checked({ files, leftOut });
@@ -52,11 +51,11 @@ export async function readFolder(env: Files, path: string, context: Context): Pr
 function checked(folder: Folder): Folder {
 	const { files } = folder;
 	if (!files.some(({ path }) => path === "index.html"))
-		throw cannot("there is no index.html at the top of the folder: a page begins there");
+		throw cannot("the folder has no index.html at its top: add one");
 	const large = files.find(({ size }) => size > PAGE_FILE_MAX);
-	if (large !== undefined) throw cannot(`${large.path} is larger than ${PAGE_FILE_MAX / MB} MB`);
+	if (large !== undefined) throw cannot(`${large.path} is larger than ${PAGE_FILE_MAX / MB} MB: make it smaller`);
 	if (files.reduce((sum, { size }) => sum + size, 0) > PAGE_MAX)
-		throw cannot(`the files are larger than ${PAGE_MAX / MB} MB together`);
+		throw cannot(`the files are larger than ${PAGE_MAX / MB} MB together: publish less`);
 	return folder;
 }
 
@@ -65,7 +64,7 @@ export async function* bytesOf(env: Files, files: readonly FolderFile[], context
 	for (const { path, size, at } of files) {
 		const reader = must(await env.openBinaryReader(at, { noFollow: true }, context));
 		try {
-			const changed = () => cannot(`${path} changed while it was read. Publish again once it is finished`);
+			const changed = () => cannot(`${path} changed while it was read: publish again once it is finished`);
 			if (must(await reader.info(context)).size !== size) throw changed();
 			for (let offset = 0; offset < size; ) {
 				const piece = must(await reader.read(offset, Math.min(PIECE, size - offset), context));

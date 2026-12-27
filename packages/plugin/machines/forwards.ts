@@ -58,9 +58,11 @@ export function serveMachineForwards(host: FacetHost<PiRoamPrincipal>): void {
 			const reached = await keep.value.reach(machine, GangwayMachine.name, context);
 			const client: Client | undefined =
 				reached?.env instanceof RemoteExecutionEnv ? reached.env.connection : undefined;
-			if (client === undefined) throw cannot("no connection to the machine", messages.message("machineFailed"));
+			if (client === undefined)
+				throw cannot("the machine can't be reached: try again later", messages.message("machineFailed"));
 			const answer: unknown = (await client.request(op, { ...fields }, { signal: context.abortSignal })).json;
-			if (!check(answer)) throw cannot(`pi-env answered ${op} in another way`, messages.message("machineFailed"));
+			if (!check(answer))
+				throw cannot(`the machine's pi-env gave no valid answer to ${op}`, messages.message("machineFailed"));
 			return answer;
 		};
 		const all = async (context: Context) => (await ask("forwards", {}, AllTold, context)).forwards;

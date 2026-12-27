@@ -119,7 +119,7 @@ describe("an agent", () => {
 		expect(published).toMatchObject({ page: "report", address: hub.at("report") });
 		const refusal = (name: string) => call("publish", { path: folder, title: "x", name });
 		for (const name of ["Report", "a--b", "", "x".repeat(31)])
-			expect(await refusal(name), name).toContain("at most 30 characters");
+			expect(await refusal(name), name).toContain("at most 30 lowercase");
 		for (const name of ["report", "www"]) expect(await refusal(name), name).toContain("taken or reserved");
 		const moved = await publish({ page: "report", name: "report-may" });
 		expect(moved.published).toMatchObject({ page: "report-may", address: hub.at("report-may"), public: true });
@@ -154,7 +154,7 @@ describe("a folder", () => {
 	it("isn't published with a link in it, wherever that leads", async () => {
 		lay({ "index.html": "x", "sub/a.txt": "a" });
 		symlinkSync("/etc/hosts", join(folder, "sub", "hosts"));
-		expect(await refused()).toContain("sub/hosts is a link");
+		expect(await refused()).toContain("sub/hosts is a symlink");
 	});
 
 	it("isn't published without a page to begin with, too large, or with names no link could have", async () => {

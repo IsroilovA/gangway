@@ -19,7 +19,7 @@ type Parts = Pick<ForwardCarrier, "read" | "open" | "close"> & {
 
 /** Ours are the owner's alone: a public address is refused, and said to be. */
 export function carrierOf({ kind, watched, read, open, close }: Parts): ForwardCarrier {
-	const noPublic = () => cannot("no public addresses", messages.message("noPublic"));
+	const noPublic = () => cannot("no public addresses here: leave out `public`", messages.message("noPublic"));
 	return {
 		kind,
 		follow: async (machine, observer, context) => {
@@ -42,7 +42,7 @@ export function carrierOf({ kind, watched, read, open, close }: Parts): ForwardC
 		setPublic: async (machine, { forward, public: wanted }, context) => {
 			if (wanted) throw noPublic();
 			const found = (await read(machine, context)).forwards.find((each) => each.forward === forward);
-			if (found === undefined) throw cannot("no such forward", messages.message("noForward"));
+			if (found === undefined) throw cannot("this port isn't forwarded", messages.message("noForward"));
 			return found;
 		},
 		close,

@@ -56,27 +56,25 @@ export function servePages(host: FacetHost<PiRoamPrincipal>): void {
 			const hub = async (ctx: Context) => {
 				const joined = await connection.membership({}, ctx);
 				if (joined === null)
-					throw cannot("this Pi isn't connected to a hub. Its owner connects it in Settings, under Gangway");
+					throw cannot("this Pi isn't connected to a hub: its owner connects it in Settings, under Gangway");
 				return joined;
 			};
 			return {
 				publish: async ({ machine, path, page, ...said }, ctx) => {
 					if (page !== undefined && !PageId(page)) throw noSuchPage();
 					if (said.name !== undefined && !Label(said.name))
-						throw cannot(
-							`a name is lowercase letters, digits and single dashes inside, at most ${LABEL_MAX} characters`,
-						);
+						throw cannot(`\`name\` is at most ${LABEL_MAX} lowercase letters, digits and single dashes inside`);
 					const { hub: at, host: id, secret } = await hub(ctx);
 					checkMachine(machine, agents, await machineAnswer(things, session, machine, agents, ctx));
 					const reached = await reachMachine(things, keep.value, session, machine, ctx);
-					if (reached === undefined) throw cannot("the machine can't be reached");
+					if (reached === undefined) throw cannot("the machine can't be reached: try again later");
 					const { files, leftOut } = await readFolder(reached.env, path, ctx);
 					const head = {
 						...said,
 						title: said.title.trim(),
 						files: files.map(({ path, size }) => ({ path, size })),
 					};
-					if (!PageHead(head)) throw cannot(`a title is one line of 1 to ${TITLE_MAX} characters`);
+					if (!PageHead(head)) throw cannot(`\`title\` is one line of 1 to ${TITLE_MAX} characters`);
 					/** What went wrong on this side: to the hub it is a sender who went away. */
 					let failed: { readonly error: unknown } | undefined;
 					const upload = async function* () {
@@ -129,27 +127,25 @@ const shown = ({ published_at, page, title, address, bytes, ...more }: PageInfo)
 	publishedAt: new Date(published_at).toISOString(),
 });
 
-const noSuchPage = () => cannot("this Pi has published no such page, or it was deleted since. List them to see which");
+const noSuchPage = () => cannot("this Pi has no such page: list them");
 
 /** What the hub answered, or why it didn't, in words for an agent. */
 function taken<T>(answer: HubAnswer<T>): T {
 	if (answer.kind === "answer") return answer.value;
-	if (answer.kind === "unreachable") throw cannot("the hub can't be reached. Try again later");
+	if (answer.kind === "unreachable") throw cannot("the hub can't be reached: try again later");
 	switch (answer.status) {
 		case 401:
-			throw cannot("the hub doesn't know this Pi any more. Its owner connects it anew in Settings, under Gangway");
+			throw cannot("the hub no longer knows this Pi: its owner connects it again in Settings, under Gangway");
 		case 404:
 			throw noSuchPage();
 		case 409:
 			throw cannot("the name is taken or reserved: pick another");
 		case 429:
-			throw cannot("that was too often. Wait a minute");
+			throw cannot("published too often: wait a minute");
 		case 507:
-			throw cannot(
-				`the hub has no room for it: it keeps ${PAGES_MAX} pages and 2 GB of all Pis together. Its owner can delete some there`,
-			);
+			throw cannot(`the hub is full (${PAGES_MAX} pages or 2 GB): its owner can delete some there`);
 		default:
-			throw cannot(`the hub didn't take it (${answer.status})`);
+			throw cannot(`the hub refused it (${answer.status})`);
 	}
 }
 
