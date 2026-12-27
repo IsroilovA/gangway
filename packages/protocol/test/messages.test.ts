@@ -1,0 +1,135 @@
+// Rule 9 of the plan's section 10: what comes over a link is checked and bounded.
+
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import {
+	decodeFrame,
+	encodeData,
+	encodeEnd,
+	GUESTS_MAX,
+	GuestReport,
+	openedChannel,
+	parsed,
+	parseHostMessage,
+	parseHubMessage,
+	RequestHead,
+} from "../index.ts";
+
+const id = randomUUID();
+const host = (message: object) => parseHostMessage(JSON.stringify({ version: 2, connection_id: id, ...message }));
+
+describe("a host's control message", () => {
+	it("is taken as it is meant", () => {
+		const answer = { type: "response", status: 200, headers: [["a", "b"]] };
+		expect(host(answer)).toEqual({ version: 2, connection_id: id, ...answer });
+		expect(host({ type: "credit", bytes: 1 })?.type).toBe("credit");
+		expect(host({ type: "connection_close" })?.type).toBe("connection_close");
+		expect(parseHostMessage('{"version":2,"type":"ping"}')).toEqual({ version: 2, type: "ping" });
+	});
+
+	it("may have fields we don't know yet", () => {
+		expect(host({ type: "credit", bytes: 1, later: true })).toBeDefined();
+	});
+
+	it.each([
+		["no JSON", "{"],
+		["another version", JSON.stringify({ version: 3, type: "ping" })],
+		["the hub's own words", JSON.stringify({ version: 2, type: "connection_open", connection_id: id })],
+		["no channel", JSON.stringify({ version: 2, type: "credit", bytes: 1 })],
+	])("is refused with %s", (_what, source) => {
+		expect(parseHostMessage(source)).toBeUndefined();
+	});
+
+	it.each([
+		["credit for nothing", { type: "credit", bytes: 0 }],
+		["credit that is no number", { type: "credit", bytes: "9" }],
+		["a status that is no answer", { type: "response", status: 101, headers: [] }],
+		["a header without a value", { type: "response", status: 200, headers: [["a"]] }],
+		["too many headers", { type: "response", status: 200, headers: Array(257).fill(["a", "b"]) }],
+		["a channel that is no id", { type: "credit", bytes: 1, connection_id: "../x" }],
+	])("is refused with %s", (_what, message) => {
+		expect(host(message)).toBeUndefined();
+	});
+});
+
+describe("the hub's control message", () => {
+	const open = {
+		version: 2,
+		type: "connection_open",
+		connection_id: id,
+		kind: "http",
+		principal: { kind: "owner" },
+		public_origin: "https://mac.example.com",
+		request: { method: "GET", path: "/", headers: [] },
+		window: 1024,
+	};
+
+	it("opens a channel for someone", () => {
+		expect(parseHubMessage(JSON.stringify(open))).toEqual(open);
+	});
+
+	it("opens nothing for no one, a guest without a name, or someone of a kind we don't know", () => {
+		const by = (principal?: object) => parseHubMessage(JSON.stringify({ ...open, principal }));
+		expect(by({ kind: "guest", id })).toEqual({ ...open, principal: { kind: "guest", id } });
+		for (const none of [undefined, { kind: "guest" }, { kind: "guest", id: "" }, { kind: "guest", id: "a b" }])
+			expect(by(none)).toBeUndefined();
+		expect(by({ kind: "admin", id })).toBeUndefined();
+	});
+
+	it("can be refused by its channel, also by a host that is too old to understand it", () => {
+		expect(openedChannel(JSON.stringify({ ...open, principal: { kind: "guest" } }))).toBe(id);
+		expect(openedChannel(JSON.stringify({ ...open, connection_id: "x" }))).toBeUndefined();
+		expect(openedChannel('{"version":2,"type":"later"}')).toBeUndefined();
+	});
+
+	it("asks only for paths at the host", () => {
+		const at = (path: string) => RequestHead({ ...open.request, path });
+		expect(at("/a?b=c")).toBe(true);
+		for (const path of ["", "http://other/", "*", "/a b", "/a\r\nx: y", "/é"]) expect(at(path)).toBe(false);
+	});
+});
+
+describe("a report of guests", () => {
+	const guest = { email: "guest@example.com", id };
+	it("is a list of emails, each with this host's name for them", () => {
+		expect(GuestReport({ guests: [] })).toBe(true);
+		expect(GuestReport({ guests: [guest] })).toBe(true);
+		expect(GuestReport({ guests: Array(GUESTS_MAX).fill(guest) })).toBe(true);
+	});
+
+	it("is none when it is too long, or names someone by what is no email", () => {
+		expect(GuestReport({ guests: Array(GUESTS_MAX + 1).fill(guest) })).toBe(false);
+		expect(GuestReport({})).toBe(false);
+		for (const email of [
+			"",
+			"guest",
+			"@example.com",
+			"a@b",
+			"a b@example.com",
+			"a@example.com\u200b",
+			"a@@example.com",
+		])
+			expect(GuestReport({ guests: [{ ...guest, email }] })).toBe(false);
+	});
+});
+
+describe("a frame", () => {
+	it("carries bytes and the end of its channel", () => {
+		const bytes = new Uint8Array([1, 2, 3]);
+		const data = decodeFrame(encodeData(id, bytes));
+		expect(data).toMatchObject({ channel: id, end: false });
+		expect([...(data?.payload ?? [])]).toEqual([1, 2, 3]);
+		expect(decodeFrame(encodeEnd(id))).toMatchObject({ channel: id, end: true });
+	});
+
+	it("is none when too short, of another version or type", () => {
+		const good = encodeData(id, new Uint8Array(1));
+		expect(decodeFrame(good.subarray(0, 17))).toBeUndefined();
+		expect(decodeFrame(Uint8Array.from(good, (byte, at) => (at === 0 ? 1 : byte)))).toBeUndefined();
+		expect(decodeFrame(Uint8Array.from(good, (byte, at) => (at === 1 ? 2 : byte)))).toBeUndefined();
+	});
+});
+
+it("a failed check says nothing about what it read", () => {
+	expect(parsed("secret", RequestHead)).toBeUndefined();
+});

@@ -1,0 +1,39 @@
+{
+	"$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+	"root": true,
+	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true
+	},
+	"files": {
+		"includes": ["**", "!docs"]
+	},
+	"linter": {
+		"rules": {
+			"correctness": {
+				"noVoidTypeReturn": "off"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["packages/plugin/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"@gangway/protocol": "Import it by path (../protocol/index.ts). Pi refuses the package name when it builds the plugin, and only a real Pi shows that."
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

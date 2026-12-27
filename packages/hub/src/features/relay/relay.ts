@@ -1,0 +1,122 @@
+// Every host that is connected now, and the way to each. In memory only: a host is online while its link is here.
+
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { CLOSE, REPLACED, RequestHead } from "@gangway/protocol";
+import type { WebSocket } from "ws";
+import type { Log } from "../../core/log.ts";
+import type { Upgrade } from "../../core/route.ts";
+import { isPageLoad } from "../../core/sender.ts";
+import { carryRequest, type Unanswered } from "./http-channel.ts";
+import { type Holder, Link, type Naming, type Opening, type SocketEvents, stands } from "./link.ts";
+import { carrySocket } from "./socket-channel.ts";
+
+/** Something to carry to a host: what it is told, and whose it is. */
+export type Carried = { readonly opening: Opening; readonly holder: Holder };
+
+/** Why nothing was carried. */
+export type Failure = Unanswered | "offline" | "malformed";
+
+/**
+ * How long a host is waited for that just left, and any after the hub itself started: it is most likely on its way back,
+ * after a restart. Refused at once, an open page of Pi's would ask again only seconds after the host came.
+ */
+const BACK_MS = 10_000;
+/** A page load hears sooner that the host is offline. After three seconds Pi's service worker would show an empty page. */
+const PAGE_BACK_MS = 2_000;
+/** How many may wait for one host: each holds the start of its body in this hub. */
+const WAITING_MAX = 512;
+
+export class Relay {
+	readonly #log: Log;
+	readonly #links = new Map<string, Link>();
+	/** When each host left. One that isn't here was last seen before the hub started. */
+	readonly #left = new Map<string, number>();
+	readonly #started = Date.now();
+	/** Tells that a host came, by its id. */
+	readonly #came = new EventEmitter().setMaxListeners(0);
+
+	constructor(log: Log) {
+		this.#log = log;
+	}
+
+	isOnline(host: string): boolean {
+		return this.#links.has(host);
+	}
+
+	/** Takes `socket` as the link of `host`. One that was there ends: its Pi started anew before we noticed. */
+	connect(host: string, socket: WebSocket, naming: Naming): void {
+		const link = new Link(socket, naming, {
+			broken: () => this.#log.info(`relay: host ${host} broke the protocol, and has to connect again`),
+			gone: () => {
+				if (this.#links.get(host) !== link) return;
+				this.#links.delete(host);
+				this.#left.set(host, Date.now());
+			},
+		});
+		const before = this.#links.get(host);
+		this.#links.set(host, link);
+		before?.close(CLOSE.replaced, REPLACED);
+		this.#came.emit(host);
+	}
+
+	/** Ends the link of `host`, if there is one, with all that is open on it. */
+	disconnect(host: string, code: number, reason: string): void {
+		this.#links.get(host)?.close(code, reason);
+		this.#links.delete(host);
+	}
+
+	/** Who waits for the host's own socket of a WebSocket channel. */
+	pairing(host: string, channel: string): SocketEvents["paired"] | undefined {
+		return this.#links.get(host)?.pairing(channel);
+	}
+
+	async carry(
+		host: string,
+		carried: Carried,
+		exchange: { readonly request: IncomingMessage; readonly response: ServerResponse },
+		fail: (why: Failure) => void,
+	): Promise<void> {
+		// A host takes only what the protocol allows, and would end the whole link over one visitor's odd request.
+		if (!RequestHead(carried.opening.request)) return fail("malformed");
+		const { method = "", headers } = exchange.request;
+		const patience = isPageLoad({ method, headers }) ? PAGE_BACK_MS : BACK_MS;
+		const link = this.#links.get(host) ?? (await this.#back(host, carried.holder, patience));
+		// They left meanwhile, which nobody would hear of any more.
+		if (exchange.response.destroyed) return;
+		if (link === undefined) return fail("offline");
+		carryRequest(link, carried, exchange, fail);
+	}
+
+	async carrySocket(host: string, carried: Carried, upgrade: Upgrade): Promise<void> {
+		const { request } = carried.opening;
+		if (request !== undefined && !RequestHead(request)) return upgrade.refuse(400);
+		const link = this.#links.get(host) ?? (await this.#back(host, carried.holder, BACK_MS));
+		if (upgrade.socket.destroyed) return;
+		if (link === undefined) return upgrade.refuse(503);
+		carrySocket(link, carried, upgrade);
+	}
+
+	/** The link of a host that isn't here, if it comes within `patience` and `holder` may still have it then. */
+	async #back(host: string, holder: Holder, patience: number): Promise<Link | undefined> {
+		const wait = Math.min((this.#left.get(host) ?? this.#started) + BACK_MS - Date.now(), patience);
+		if (wait <= 0 || this.#came.listenerCount(host) >= WAITING_MAX) return undefined;
+		const { promise, resolve } = Promise.withResolvers<void>();
+		this.#came.once(host, resolve);
+		// A hub that stops waits for nobody.
+		const timer = setTimeout(resolve, wait).unref();
+		await promise;
+		clearTimeout(timer);
+		this.#came.off(host, resolve);
+		return stands(holder) ? this.#links.get(host) : undefined;
+	}
+
+	/** Ends whatever is open to someone who may no longer have it. */
+	recheck(): void {
+		for (const link of this.#links.values()) link.recheck();
+	}
+
+	stop(): void {
+		for (const host of [...this.#links.keys()]) this.disconnect(host, 1001, "The hub stops");
+	}
+}

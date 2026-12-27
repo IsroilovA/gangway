@@ -1,0 +1,11 @@
+{
+	"extends": "@earendil-works/pi-roam/tsconfig.plugin.json",
+	"compilerOptions": {
+		"noUncheckedIndexedAccess": true,
+		"noImplicitOverride": true,
+		"noUnusedLocals": true,
+		"noUnusedParameters": true
+	},
+	"include": ["packages", "scripts", "test", "*.config.ts"],
+	"exclude": ["**/node_modules", "**/dist"]
+}

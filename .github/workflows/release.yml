@@ -1,0 +1,100 @@
+# Publishes the version in package.json when it comes to main and isn't out yet: the hub's image, then the tag with a GitHub
+# release. The tag comes last and says it is out, so a run that failed halfway can simply run again. The plugin needs nothing: Pis
+# take it from main.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: release
+
+permissions: {}
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        run: |
+          version=$(jq -r .version package.json)
+          tag=$(git ls-remote origin "refs/tags/v$version")
+          if ! grep -qF "image: ghcr.io/${GITHUB_REPOSITORY,,}:" compose.yaml; then
+            echo "::notice::compose.yaml names the image of another repository. Nothing is published."
+          elif [ -n "$tag" ]; then
+            echo "::notice::$version is out already. Nothing is published."
+          else
+            echo "new=$version" >> "$GITHUB_OUTPUT"
+          fi
+
+  check:
+    needs: version
+    if: needs.version.outputs.new != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/check.yml
+
+  image:
+    needs: [version, check]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.new }}
+      TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          image=ghcr.io/${GITHUB_REPOSITORY,,}
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker buildx create --use
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$image:$VERSION" --tag "$image:latest" .
+
+  # Runs nothing but git and gh: this token can write to the repository.
+  publish:
+    needs: [version, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.new }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # They begin with what to update.
+      - name: The notes
+        run: |
+          last=$(git tag --list "v*" --sort=-version:refname | head -1)
+          changed() { ! git diff --quiet "$last" HEAD -- "$@"; }
+          {
+            if [ -z "$last" ]; then
+              echo "The first release."
+            else
+              if ! changed packages/plugin packages/protocol; then echo "**Hub only**"
+              elif ! changed packages/hub packages/protocol Dockerfile compose.yaml; then echo "**Plugin only**"
+              else echo "**Both**, hub and plugin"
+              fi
+              if changed compose.yaml; then echo; echo "\`compose.yaml\` changed: get it again before you update the hub."; fi
+              echo
+              git log --no-merges --format="- %s" "$last..HEAD"
+            fi
+          } | tee "$RUNNER_TEMP/notes.md"
+      - name: The tag and the release
+        run: gh release create "v$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md"

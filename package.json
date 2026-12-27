@@ -1,0 +1,38 @@
+{
+	"name": "gangway-repo",
+	"version": "0.1.0",
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"workspaces": [
+		"packages/hub",
+		"packages/protocol"
+	],
+	"chord": {
+		"plugins": [
+			"packages/plugin"
+		]
+	},
+	"scripts": {
+		"build": "npm run build --workspace @gangway/hub",
+		"try": "node scripts/try.ts",
+		"format": "biome check --write .",
+		"version": "node --eval \"for (const file of ['plugin.json', 'package.json'].map((name) => 'packages/plugin/' + name)) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/(?<=version.: .)[\\w.-]+/, process.env.npm_package_version))\"",
+		"check": "tsc --project . && biome check --error-on-warnings . && node node_modules/@earendil-works/pi-roam/dist/pi-roam.js plugin check packages/plugin",
+		"test": "vitest run",
+		"test:pi": "vitest run --config vitest.pi.config.ts"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@types/node": "26.6.12",
+		"@types/react": "19.3.4",
+		"oidc-provider": "9.16.4",
+		"playwright-core": "1.66.1",
+		"typescript": "7.1.2",
+		"vitest": "5.1.2"
+	}
+}

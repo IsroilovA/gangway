@@ -1,0 +1,11 @@
+# Only what the hub is made of. No settings and no data, whatever lies here.
+*
+!package.json
+!package-lock.json
+!packages
+packages/plugin
+**/node_modules
+**/dist
+**/data
+**/test
+**/.env

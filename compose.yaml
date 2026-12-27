@@ -1,0 +1,34 @@
+# The hub on a server, with a Cloudflare Tunnel as its only way in. Its settings are in .env (see .env.example).
+
+x-both: &both
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  # Keeps the logs small. Docker's own default lets them fill the disk.
+  logging: { driver: local }
+
+services:
+  hub:
+    <<: *both
+    image: ghcr.io/isroilova/gangway:${HUB_VERSION:-latest}
+    env_file: .env
+    environment:
+      # A socket file, not a port: other programs on this server could reach a container's port.
+      LISTEN: ${LISTEN:-/run/gangway/hub.sock}
+    network_mode: ${NETWORK:-bridge}
+    volumes: [data:/data, socket:/run/gangway]
+
+  tunnel:
+    <<: *both
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:latest
+    command: tunnel run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+      TUNNEL_METRICS: 127.0.0.1:20241
+    volumes: [socket:/run/gangway:ro]
+
+volumes:
+  data:
+  socket:

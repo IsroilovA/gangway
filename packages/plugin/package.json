@@ -1,0 +1,14 @@
+{
+	"name": "gangway-plugin",
+	"version": "0.1.0",
+	"description": "Open this Pi from any browser, through your own hub.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
+	"private": true,
+	"type": "module",
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.12.0"
+	}
+}

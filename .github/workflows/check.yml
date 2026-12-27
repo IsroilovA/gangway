@@ -1,0 +1,36 @@
+# All tests, on what comes to dev and on every pull request. A release runs them too (`release.yml`). With real Pis here already:
+# main takes only commits that passed this, and from there every Pi gets the plugin.
+name: Check
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # main is protected by this name (see the README).
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - run: npm test
+      - name: The hub's image starts as it does on a server
+        run: |
+          sed -e "s/^HUB_SECRET=.*/HUB_SECRET=$(openssl rand -hex 32)/" -e "s/^SIGN_IN=.*/SIGN_IN=/" .env.example > .env
+          docker build --quiet --tag "$(docker compose config --images hub)" .
+          docker compose up --detach --wait hub
+          docker compose down --volumes
+      - run: npm run test:pi

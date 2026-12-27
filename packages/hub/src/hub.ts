@@ -1,0 +1,127 @@
+// What the hub is made of. A feature gets what it needs from the others here; the core only sees the list.
+
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CLOSE } from "@gangway/protocol";
+import { openDatabase } from "./core/database.ts";
+import type { Feature } from "./core/feature.ts";
+import { createFrontDoor } from "./core/front-door.ts";
+import type { Log } from "./core/log.ts";
+import type { Settings } from "./core/settings.ts";
+import { webApp } from "./core/web-app.ts";
+import { Door } from "./features/door/door.ts";
+import { createForwards } from "./features/forwards/index.ts";
+import { createGuests } from "./features/guests/index.ts";
+import { createHome } from "./features/home/index.ts";
+import { createHosts } from "./features/hosts/index.ts";
+import { createMachines } from "./features/machines/index.ts";
+import { PI_ENV_FOLDER } from "./features/machines/script.ts";
+import { createPages } from "./features/pages/index.ts";
+import { createRelay } from "./features/relay/index.ts";
+import { createSignIn } from "./features/sign-in/index.ts";
+import { createVisits } from "./features/visits/index.ts";
+
+export type Hub = {
+	/** Ends what is over by time alone. The hub does it by itself, every few seconds. */
+	readonly tidy: () => void;
+	readonly stop: () => Promise<void>;
+};
+
+const PAGES = fileURLToPath(new URL("../dist", import.meta.url));
+
+/** How soon what is over by time alone is noticed. */
+const TIDY_MS = 10_000;
+
+/** Starts a hub: it listens when this resolves. */
+export async function startHub(settings: Settings, log: Log, webFolder = PAGES): Promise<Hub> {
+	const database = openDatabase(settings.dataFolder);
+	const { feature: relayFeature, relay } = createRelay(log);
+	const { feature: guestsFeature, guests } = createGuests({ database, onReported: () => signIn.recheck() });
+	const signIn = createSignIn({
+		settings,
+		database,
+		log,
+		isGuest: (email) => guests.isGuest(email),
+		onEnded: () => {
+			for (const { recheck } of parts) recheck?.();
+		},
+	});
+	const {
+		feature: hostsFeature,
+		hosts,
+		addressFor,
+		remove,
+	} = createHosts({
+		settings,
+		database,
+		onRemoved: (host) => {
+			relay.disconnect(host, CLOSE.refused, "Removed at the hub");
+			// Its guests went with it.
+			signIn.recheck();
+		},
+	});
+	const door = new Door({ settings, signIn, guarded: () => parts.flatMap(({ guarded }) => guarded ?? []) });
+	const visits = createVisits({
+		settings,
+		hosts,
+		relay,
+		addressFor,
+		signIn,
+		guestAt: (host, email) => guests.idAt(host, email),
+		door,
+	});
+
+	const parts: readonly Feature[] = [
+		signIn.feature,
+		hostsFeature,
+		guestsFeature,
+		relayFeature,
+		door.feature,
+		visits.feature,
+		createForwards({ settings, hosts, relay, door }),
+		createMachines({ settings, hosts, remove, addressFor, relay, programs: join(webFolder, PI_ENV_FOLDER) }),
+		createPages({ settings, database, hosts, door }),
+		createHome(visits.openTo),
+	];
+
+	const features = [...parts, webApp(webFolder, parts)];
+
+	database.setUp(features.flatMap(({ tables }) => tables ?? []));
+	for (const { start } of features) await start?.();
+	const server = createFrontDoor({
+		settings,
+		features,
+		identify: { person: signIn.person, host: (secret) => hosts.bySecret(secret) },
+		log,
+	});
+	const tidy = () => {
+		for (const feature of features) {
+			try {
+				feature.tidy?.(Date.now());
+				feature.recheck?.();
+			} catch (error) {
+				log.failed("tidying up", error);
+			}
+		}
+	};
+	// A hub that was killed left its socket behind, and none can listen where a file is.
+	if ("path" in settings.listen) rmSync(settings.listen.path, { force: true });
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
+		server.listen({ ...settings.listen }, resolve);
+	});
+	// Only now: a hub that couldn't start has to end, and a timer would keep it running.
+	const tidying = setInterval(tidy, TIDY_MS);
+	return {
+		tidy,
+		stop: async () => {
+			clearInterval(tidying);
+			for (const { stop } of features) stop?.();
+			const closed = new Promise((resolve) => server.close(resolve));
+			server.closeAllConnections();
+			await closed;
+			database.close();
+		},
+	};
+}

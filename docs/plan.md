@@ -1,0 +1,481 @@
+# Gangway: plan
+
+How it works, why it is that way, and what isn't proven. How Pi and Better Auth really behave is in `docs/proofs/`.
+
+## 1. What it is
+
+One address where you sign in and reach all your Pis, from any browser or phone. No Radius account. Two things in one repository:
+
+- **The hub:** a small server you run. It signs people in, knows your Pis and computers, and passes traffic to them.
+- **The plugin:** goes on each Pi. It connects the Pi to the hub and manages who may come in, by email.
+
+```text
+You ──┐                                  ┌── Mac Pi  + plugin
+      ├─ Cloudflare sign-in ─►  Hub  ◄───┼── VPS Pi  + plugin
+Bob ──┘                                  └── Computers (pi-env)
+
+Pis and computers call out to the hub. They open no ports.
+```
+
+## 2. Decisions
+
+| Topic | Decision |
+|---|---|
+| Owner | Exactly one. Only the owner connects Pis and computers |
+| Guests | Added by email, per Pi. They open what they were given, and connect nothing |
+| Sign-in | Any OpenID Connect provider and Google, several side by side, through Better Auth. Documented: Cloudflare Access and Google |
+| Verified email | Access is by email, so only an email the provider says is verified counts. Cloudflare Access most likely doesn't say it, and is believed without, known by its address (`*.cloudflareaccess.com`). No setting does that for another provider: it would let in whoever types the owner's email there. At Google only addresses Google itself vouches for count (`@gmail.com`, or `hd` set). The same verified email is the same person everywhere |
+| Host credentials | One random secret for each host, stored as a hash. Better Auth's device flow would need a client for each host, and `pi-env` adapters as well |
+| Invite links | Not supported: everyone who comes in has a verified email. Pi's own invite window stays, since its links may work another way (Radius, Tailscale). At the hub such a link gets a page that says to ask for your email to be added |
+| Switcher | Our own, inside Pi's page. We don't answer Radius's commands in the Mac app |
+| Computers without a Pi | With Pi's own `pi-env`, also beside one that is at Radius |
+| Published pages | A folder of files an agent sends. The hub keeps a copy, private or public |
+| Hosting | Docker on a small server, behind a Cloudflare Tunnel. The hub itself assumes only what section 12 lists |
+| Releases | GitHub Actions, from `main` (section 12). Nobody's server is touched: its owner updates it there |
+
+**Not in it:** friends' Pis, extra owner accounts, models, billing, web search, backups, a merged list of all sessions, moving sessions between Pis, public
+addresses for dev servers.
+
+## 3. Words
+
+| Word | Means |
+|---|---|
+| **Owner** | You. The one email in the hub's settings |
+| **Guest** | Someone a Pi's list of people names |
+| **Machine** | A computer without a Pi, which runs `pi-env`. People read "computer" |
+| **Host** | Anything connected to the hub: a Pi or a machine |
+| **Link** | A host's open connection to the hub |
+| **Channel** | One browser request or WebSocket carried over a link |
+| **Visit** | A browser's right to open one address: a Pi's, a private page's, a dev server's. A cookie there |
+| **Forward** | A dev server: a port of a host with an address of its own |
+| **Page** | A folder of files an agent published, at an address of its own |
+
+## 4. How we build it: Pi's philosophy
+
+**A requirement, for the hub as well as the plugin.** Follow Pi's thinking, not its file layout: see Pi's built-in plugins, and in its docs
+`pi:plugins` section 7, "The shared rules".
+
+- **Features plug into a small core.** Each has its own folder, and one file that declares what it adds: routes, tables, pages, addresses, cleanup. `hub.ts` lists them
+  and hands each what it needs from the others. The web app finds their pages by itself.
+  - **Some need each other.** Sign-in, hosts and the relay import no other feature. The door needs sign-in; visits needs those four; forwards needs the door, hosts and
+    the relay; machines needs hosts and the relay; pages needs the door and hosts. Nothing goes in circles.
+  - **These can go,** with their folder and their lines in `hub.ts`: guests, pages, forwards, and machines (with `packages/hub/pi-env.ts`). In the plugin:
+    switcher, pages, machines. People and forwards can't there: the connection asks for their lists.
+  - What needs a visit at its address a feature declares beside its `site` (`guarded`), and the door asks them all. What a feature has open for people it closes in
+    `recheck`, which the hub calls when a sign-in ended, and every few seconds for one that ran out.
+- **Feature by feature, from screen to storage.** Each step ends with something you can use.
+- **Access is declared on the route** (`public`, `signed-in`, `owner`, `host`, `pi`) and checked in one place. A route without one doesn't compile. An address below the
+  domain has one rule instead: public, or a visit that stands. There the front door checks which page a WebSocket comes from.
+  The hub's own address has WebSockets for hosts alone.
+- **Each piece of data has one owner** (section 6). Everything else asks for it or follows it.
+- **Rules return, one place acts.** "May this person open this Pi?" is a plain function that answers as whom, or no.
+- **One concept per file.** Types carry the rules, comments say why.
+- **Screens are simple and texts short.** What isn't needed goes. Nothing explains what is obvious.
+
+**Where we leave Pi's way:** the hub has no plugin system, hot reload or versioned contracts. Nobody else extends it.
+
+## 5. Repository
+
+```text
+Dockerfile            the hub's image. compose.yaml: the hub and its tunnel on a server
+.github/workflows/    check (all tests), release (what comes to main)
+scripts/              try (all of it on this computer), dev-pi (a temporary Pi with the plugin), local/ (what they start)
+test/                 all of it with real Pis and a real browser
+packages/
+  protocol/           what hub and plugin say to each other: types, checks, frames, and the arithmetic both ends share
+  hub/src/
+    main.ts           starts it. owner-link.ts prints the owner's link, healthy.ts says whether it works
+    hub.ts            the list of features, and what each gets from the others
+    core/             settings, database, routes and their access, the front door. web/: the web app around the pages
+    features/         each: index.ts (what it adds), contract.ts (shared with its page), web/page.tsx (its page)
+      sign-in/        Better Auth, who may sign in
+      hosts/          what is connected, pairing, credentials
+      relay/          links and channels
+      door/           coming in at an address that is only for some: tickets and cookies
+      visits/         opening a Pi: who may, and the list for the switcher
+      guests/         whom each Pi lets in, as it last reported
+      home/           the list of Pis
+      pages/          published pages
+      machines/       computers without a Pi: the command that adds one, what pi-env asks for, a Pi's way there
+      forwards/       dev servers
+  plugin/
+    connection/       pairing, the link, passing requests to this Pi, its settings
+    people/           the email list, Pi's people, the report to the hub
+    switcher/         your other Pis, in the title bar
+    pages/            the agents' tools to publish, and their switches
+    machines/         the hub's computers as Pi's machines, and their dev servers
+    forwards/         the dev servers of this Pi's own computer
+```
+
+**Stack:** Node and its own `http`, TypeScript run directly, `node:sqlite`, Better Auth, `ws`. The hub's pages are React, built with Vite into files the hub serves.
+Tests: Vitest. Add another dependency only with a reason written down.
+
+- For development only: `oidc-provider` (sign-in is tested at a real provider), `playwright-core` (Pi's own pages in a real browser).
+- **The protocol** has no I/O, no dependencies and no state, since each part of the plugin gets a copy of its own. So checks of what comes from outside are our own.
+- **No Next.js:** the hub is mostly a long-running relay with a few small pages. **No Effect:** Pi doesn't use it, and it spreads through all code around it. One owner
+  for each connection closes everything under it: with `AbortSignal` in the plugin, with timers in the hub.
+
+**How the plugin gets onto a Pi** ([proof](proofs/install.md)). It has no runtime dependencies.
+
+- It imports the protocol by path (`../protocol/…`). By package name it doesn't build on a Pi.
+- People install `git:github.com/<owner>/gangway`, as other plugins: the default branch, `main`, which only moves for a release. The plugin is left out of the
+  `workspaces`, so none of the hub's packages land on a Pi. Its `package.json` says which Pi Roam it needs.
+- **The price:** Pi runs npm for it, so the computer needs npm beside Git, and the Mac app brings none. A release of the hub alone shows as an update on every Pi. A
+  generated branch with the plugin alone would avoid both, but is one more thing to explain and to keep right.
+- A broken plugin is installed all the same, and Pis take it from `main` at once. So `test/install.test.ts` installs it from Git on a temporary Pi and opens a session, on
+  `dev` already: `main` takes only commits that passed.
+
+## 6. Who owns what
+
+| Data | Owner | Others |
+|---|---|---|
+| The owner's email, sign-in settings | Hub settings (`.env`) | |
+| Accounts and browser sessions | Better Auth | The hub asks it, and drops what is over |
+| Which hosts exist, their names and addresses | Hub, `hosts` | The hub shows them, also inside a Pi |
+| Whether a host is online | Hub, `relay` (in memory) | Never stored |
+| Which browser may open which address | Hub, `door`: a signed cookie, nothing stored | A visit is a sign-in at one address, and lasts as long. What is there, and who may open it, is asked each time |
+| Published pages: files, links, who may read them | Hub, `pages` | The Pi that made one asks for a change |
+| Which hub a Pi is connected to, and its secret | That Pi's plugin, the secret in Pi's vault | The hub has the hash |
+| **Who may enter a Pi (emails)** | **That Pi's plugin** | The hub keeps the last report it got |
+| **What a person may do in a Pi** | **Pi itself (roles)** | The hub never knows |
+| Which of Pi's machines is which computer | That Pi's plugin, `machines` | It follows the hub's list |
+| Dev servers | A Pi's own computer: its plugin, `forwards`. A machine: its pi-env | The hub knows only how their addresses are made |
+
+So the hub answers "who is this?" and the Pi answers "what may they do?".
+
+## 7. Main flows
+
+### Signing in
+
+1. The person opens the hub and picks a provider: **Continue with email** (Cloudflare, which sends a code) or **Continue with Google**.
+2. Better Auth receives the verified identity.
+3. **The gate** lets them in only if the email is the owner's, or in some Pi's current list. Nobody else gets an account.
+
+[`docs/proofs/sign-in.md`](proofs/sign-in.md) says how Better Auth behaves, and why each of these is needed:
+
+- The gate is `user.validateUserInfo`. It refuses an unverified email, one not on the list, and one that differs from the stored user's. The list is checked again
+  when the session is made, and on every request.
+- Taking someone off the list deletes their user (sessions and accounts go with it), then closes what they have open.
+- That Cloudflare is believed is set through `mapProfileToUser`. Never `accountLinking.trustedProviders`: it lets a stranger into the owner's account.
+- Only the Better Auth paths we use are let through, each with a body of our own.
+- **Each provider has a Better Auth instance of its own**, made when someone first picks it. One that never answers then costs only those who picked it. The owner's
+  link has one without providers.
+- **Limits of tries are ours, declared on the route**, and Better Auth's is off. Access is judged first, then a host counts by its id, and everyone else by the
+  visitor's address (IPv6 by its first half, since one home has billions). A proxy names it in a header (`ADDRESS_HEADER`). Without it everybody shares one limit.
+- A browser has one sign-in: a new one ends the one before, so signing out ends all that was opened.
+- **Sign out everywhere** ends all of a person's sign-ins, for a lost device or a copied cookie: each would last for as long as someone uses it.
+- **It lasts 30 days after a browser last used it**, at the hub or at a Pi. Asking whether it stands only reads: the hub asks all the time, and once prolonged
+  every sign-in for ever that way.
+- What is over the hub deletes itself. Better Auth does so only when someone comes back from a provider, and anyone can begin sign-ins.
+- Whoever is refused keeps the page they wanted. The provider may remember them and refuse again at once, which the page says. For Google `prompt: "select_account"`
+  helps. Other providers may refuse a prompt they don't know.
+- Better Auth reports with a stranger's words in it: only what comes before them is logged. Its tokens are readable in the database, but make no cookie without `HUB_SECRET`.
+- A person is their email, never a provider's `sub`: Cloudflare's may change.
+- A Google account on another company's address may have been verified long ago, and the address may have a new owner. Those people use the email code, and are told so.
+
+**Cloudflare:** an Access application of type SaaS → OIDC. Only login methods that prove the email may be on for it: the one-time PIN, added by hand, with the policy
+Include → Login Methods → One-time PIN. Our own list then decides, so nobody is entered twice. Its free plan has 50 seats, and anyone who completes a login takes one, also when we refuse
+them. Turn on seat expiry. If it is ever abused, have the hub keep the policy to exactly our emails, through Cloudflare's API.
+
+**Way back in:** a command on the server prints a one-time link for the owner, for when a provider is down or misconfigured.
+
+### Connecting a Pi
+
+1. In Pi: **Global → Gangway → Connect**, and enter the hub's address.
+2. The plugin makes a random secret and sends the hub its hash with the Pi's name. It shows the code it gets, and leads to the hub.
+3. The owner approves it there, seeing the Pi's name, its address to be, and the code to compare.
+4. That secret is now this Pi's credential, kept in Pi's vault. The plugin reads it once and keeps it in memory, since a vault may start a program for each answer.
+
+- The Pi makes the secret, so the hub never sends one, and an answer that gets lost costs nothing: the Pi asks again. A code works once, for ten minutes. Pairings wait in
+  memory: after a restart of the hub the Pi asks anew.
+- A credential works for that one host only. It can't sign in, list other people or act as the owner. It can remove its own host, which is what **Disconnect** does.
+
+### Opening a Pi
+
+Each Pi has its own address, such as `mac.example.com`. Private pages and dev servers open the same way (`features/door/`).
+
+1. The browser asks for it without a visit. It gets a random state cookie there, and is sent to the hub with the state's hash.
+2. The hub checks who they are and whether they may open it, and sends them back with a ticket: one use, one minute, for that address and that state. So a ticket is
+   of no use in another browser, and nobody can sign someone in as another by a link. Only a service worker at that address could pass one on to whoever began
+   the way in, so dev servers and published pages can't have one.
+3. The address swaps the ticket for a visit cookie and goes to the plugin's sign-in route in Pi (`/_pi-roam/sign-in/<route>/#route=<the page they wanted>`).
+4. Pi signs in the person the hub names, and opens that page. No second login.
+
+[`docs/proofs/pi-side.md`](proofs/pi-side.md) names every part of Pi used here.
+
+- The rule that lets someone in says as whom (`mayOpen`), and the Pi is told exactly that.
+- A page that lost its sign-in later is sent to the same route by a small script (`PageHeadScripts`). It may try a few times in a short while, not once per tab.
+- **Signing out of one Pi signs out of all:** `/__leave`, where Pi's sign-out goes, ends the whole sign-in at the hub. Ending one visit let people straight back in.
+- The hub itself answers `/__leave`, the web app manifest (browsers ask for it without cookies, so it names no Pi), and all below `/_pi-roam/invite/`.
+- **A request whose visit is over gets 401**, which makes an open page of Pi's drop its sign-in and load again. That leads to the hub.
+- **Pi's service worker loads pages itself**, and they then arrive with `Sec-Fetch-Dest: empty`. The rule for page loads knows this.
+- Answers of a Pi are made `private`: a cache in front would serve them without a visit. They also get `frame-ancestors 'self'` beside Pi's own policy.
+- No frame around a Pi, as Radius and OpenRadius have: less code, and no trouble with cookies in Safari.
+- A Pi connected under the name of one that was removed gets its address, and a browser that was in there keeps its visit, if that person may open the new one.
+
+### Adding someone by email
+
+1. At the top of any **Share**, the owner types `bob@example.com` and picks a role. That is the one way to add someone.
+2. The plugin makes a random id for that email and gives Pi its list (`SignInFlow.syncPeople`). Pi makes Bob a person.
+3. The plugin gives Bob that role, as Pi's own Share does.
+4. The plugin tells the hub which emails, with which ids, may enter this Pi: those who have a role (`RolePersons`). A plain request and not a message on the link,
+   which an older hub would end over it.
+5. Bob signs in at the hub, sees that Pi and opens it, on any device, as the same person.
+
+Removing the email removes Bob from Pi, and the hub ends whatever he has open. Taking his last role ends it at the hub alone, since Pi would leave him an empty page.
+**Global → Gangway → People** still lists him then, and removes him. Nobody is added there: without a role it would let them in nowhere.
+
+**On the Pi** (`plugin/people/`)
+
+- **The list is read before anything that needs it exists:** the link and the report depend on the object that has it. An empty report would throw every guest out
+  at each update of the plugin.
+- `syncPeople` takes the **whole list** and removes who is missing. So one runs at a time, each with the list of its moment, and one at each start.
+- It removes only people it made. So `identityOf` answers only for ids on our list, and a removal also calls `revokeIdentity`.
+- **The report** goes whole, at each connect and each change, one after the other. One the hub didn't take is tried again: it may be what puts someone out. Until then
+  Pi refuses them itself.
+- **Only an owner sees or changes the list**, not an Admin, and agents get neither (rule 11). 200 people at most, so that a report has a bound.
+- Bob's id is per Pi, and new when he is added again: an old report can't let the new one in, nor bring the old roles back. With another email he is a new person.
+- **His name in Pi is his email**, so people who share a place with him see it. If he renames himself, the next change of the list puts it back.
+- The list stays after **Disconnect**, and with it people's roles. Nothing is sent to Bob: Share says where he signs in.
+
+**At the hub** (`features/guests/`)
+
+- It keeps the last report of each Pi, also while that is offline. The rows go with their Pi, by a foreign key.
+- After each report, and each Pi that is removed, whoever is on no list any more is deleted with accounts and sign-ins, and what they may no longer have is closed.
+- The owner is always the owner, also where a Pi names their email as a guest's.
+- Someone who may not open a Pi gets the same answer as for one that isn't there. A guest who follows a link to a page of the owner's lands on their list.
+
+### Switching between Pis
+
+**At the hub** the list of Pis is the first page. Online first, then by name.
+
+- **A new name leaves the address as it was.** Bookmarks, home screens and the Pi itself have it.
+- An offline Pi opens too: its page says so, and goes on to the Pi once that is back. No "last seen": the hub stores only what section 6 says.
+- While the hub can't be reached, the open page says that each status is unknown.
+- The frame around pages with a `tab`, and `/api/me`, are the core's. A tab shows to whoever may see its page.
+
+**In a Pi** the plugin has its own switcher in the title bar (`pageHold` with a `TitleBarItem`), beside Radius's. Another Pi opens in the same tab.
+
+- **The hub answers its list itself, at the Pi's own address** (`/__pis`), for whoever has the visit. So a guest gets only the Pis they may open, no Pi asks on
+  someone's behalf, and a Pi's secret lists nothing.
+- What a page of a Pi can ask, that Pi's plugins can too: the names and addresses of that person's Pis. All are the same owner's, so we accept it.
+- It is asked when a page loads and when the menu opens, never on a timer: each question counts as use of the sign-in.
+- **At a Pi's local address there is no hub in between, so no list:** its owner gets a link to the hub, others nothing. The page tells by whether the hub answered.
+- **In the Mac app it opens the browser:** the app hands every link elsewhere to it, which a plugin can't change. Best later: Pi's app opens a Pi by its address
+  ([pi#13445](https://github.com/earendil-works/pi/issues/13445), open).
+- **On a phone's home screen** another Pi's address may show with a browser bar. We accept that: separate addresses are simpler and safer than frames.
+
+## 8. The connection
+
+One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-server.host.v5`), and ours follows it, so one relay serves both.
+
+- The link carries control messages, and the bytes of HTTP requests in small frames. Each browser WebSocket gets a socket of its own from the host to the hub.
+- The paths are pi-env's too (`/v1/servers/<id>/connect` and `/channels/<channel>`), with the host's secret as bearer. The plugin offers its own protocol
+  name, so ours can grow without breaking machines.
+- Every channel is opened with who it is for, never with what the browser claims.
+- **Flow control:** neither side sends more than the other said it can take. A slow phone slows only its own download.
+- **The first 16 requests of a host may have 1 MB on the way,** all others 256 KB. Only that much moves in one round trip, so it is what a large file is held to on a long
+  way. More would be faster still there, but on a slow line every click waits behind it ([numbers](proofs/speed.md)).
+- **Connections to the hub are used again.** A WebSocket's own socket goes over one that a plain request of the Pi left open, which saves two round trips. The question
+  for the computers, every five seconds, always leaves one.
+- **What is on its way back is waited for.** Who asks for a host that left within the last ten seconds, or in the hub's first ten, is answered once it is there, and
+  asked again then whether they may. A page load waits two seconds and then says that the host is offline: Pi's service worker shows an empty page after three. A Pi asks for a lost hub again after a quarter of a second, and every five seconds in the end. A silent link is given up after 30.
+- **A host that breaks the protocol loses its link** (1002, never the code for a removed host), and comes back afresh. Both ends log it without content. What only its answer
+  to one request breaks costs that request alone: the plugin checks its answers with the hub's own check before they go.
+- A channel an older plugin doesn't understand is refused, so that no browser waits behind it.
+- **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back, 52
+  MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. A request counts until its browser has the
+  whole answer: what nobody reads waits in the hub.
+- **What the hub sends of its own** (its pages' files, pi-env) is in memory once for all: whoever asks for much and reads nothing costs none.
+- A replaced link closes with exactly `Server host replaced`. pi-env knows it by this text alone.
+- **What is different for a machine** is little: the protocol's name, its word for its owner (`relay/link.ts` writes it), and a channel without a browser's request, which is
+  a Pi's. A dev server's channel names its `forward`, for Pis and machines alike.
+- **On the Pi's side** each request goes to Pi at its local address with a secret mark that only our plugin knows. What the browser sent under those names is dropped.
+
+## 9. Computers and dev servers
+
+A computer without a Pi of its own, which the owner's Pis work on. It runs `pi-env`, Pi's own program for this.
+
+**Adding one** (`hub/features/machines/`)
+
+- One command from the hub: a script of ours, and a code for one computer, good for 15 minutes.
+- **The script takes pi-env from the hub**, in the version we tested, and lets `pi-env install` do the rest. Pi's own installer knows only one pi-env for each user, and
+  one that is at Radius leaves Radius for whoever gives it a code, without a word.
+- **So ours has a folder and a service of its own** (`~/.gangway/pi-env`, `gangway-pi-env`), and one at Radius isn't touched. A computer at another Gangway hub is refused, and
+  told how to leave that one first.
+- The hub's build lays pi-env's programs beside the pages (26 MB). The package would bring three AI vendors' libraries along.
+- **Three addresses are pi-env's** (`oauth.ts`): enrolling, renewing its token, being forgotten. It gets one secret as both of its tokens, so a renewal answers the same.
+- The command run again on the same computer keeps it the same one, with a new secret and a newer pi-env, and ends the link with the old secret. A Pi's id can't be taken that way.
+- pi-env takes plain http for `localhost` alone, so a hub that is for this computer only (`npm run try`) answers there too. **The command of such a hub installs nothing:**
+  pi-env runs in that terminal with a folder of its own, and all of it is gone on Ctrl-C.
+- **macOS and Linux.** pi-env's makers call its service on Windows unvalidated, and our script would need a second one in PowerShell.
+- In the hub's pages computers have a tab of their own: a Pi is opened, a computer is worked on.
+
+**In a Pi** (`plugin/machines/`)
+
+- Every connected Pi has the hub's computers as machines of Pi's own (`pi.environments.machine`), within seconds: it asks every five. The hub's names count: another one
+  given in Pi, or a machine deleted there, is put back.
+- Who may use one is Pi's machine rule: an Editor's Use for people, Work for a session's agents. The hub doesn't know.
+- **The bytes** are Pi's own client for pi-env (`RemoteExecutionEnv`) over a WebSocket through the hub. A session's worker never has the hub's secret: it goes through a local
+  socket of the Pi's server, with a ticket. That alone is good for nothing: whether the agents may work there is asked when it is used, and for as long as the channel is
+  open. Once they may not, pi-env stops what was running.
+- A Mac that runs a Pi and is a computer at the hub too shows up in its own Pi twice. Both work, so we leave it.
+- Removed at the hub, a computer is cut off at once, and out of Pi within seconds. Added again, it has the same id in Pi.
+
+**Dev servers** (`hub/features/forwards/`, `plugin/forwards/`)
+
+- Pi's port forwards carry them (`ForwardCarriers`), a machine's and the Pi's own. Agents open them with Pi's tools, people in Pi's settings.
+- Each is at `fwd--<host>--<id>.example.com`, for the owner only, with a visit for this one address.
+- The host knows which there are and answers for the others too. A machine's pi-env keeps them, also while the Pi is off.
+- The program is asked as if it were opened at `localhost`. It keeps its own cookies, never for the whole domain, and never sees the visit's.
+- **Stricter than Radius:** a front end on one port can't call a back end on another through their addresses. Vite's proxy and its like can, on the computer.
+- **On the Pi's own computer we step aside for whoever carries them already.** Pi's Radius plugin does while the Pi is signed in there with remote access on, and has public
+  addresses. Pi takes one carrier for each kind of machine, so it is one or the other.
+
+**Computer use** (`badlogic.mac-cu`) needs nothing of ours. macOS gives its two permissions, Accessibility and Screen & System Audio Recording, to the program that started
+pi-env: **Pi Roam** where the app is installed, by pi-env's documentation, else **pi-env**.
+
+## 10. Security
+
+A mistake here can give someone a shell on your computers. These are requirements, each with a test. Search the tests for `rule 4` and so on.
+
+1. **Whoever controls the hub controls every Pi and machine.** It is not end-to-end encrypted. The README says so.
+2. Only the owner's verified email connects or removes hosts. A host may remove itself. A machine's secret does nothing else, and asks for nothing of a Pi's (access `pi`).
+3. Each Pi, dev server and the hub have their own origin. Cookies are `__Host-`, never for the parent domain.
+4. Pi addresses share a domain, so browsers treat them as related. Check `Origin` and `Sec-Fetch-Site`: a page of one Pi can't call another, or the hub.
+5. The hub decides who someone is. Identity headers from a browser are always dropped.
+6. Removing a person, a host or a sign-in closes what is open, not only the next request.
+7. Tickets and codes are random, short-lived and single use. Codes typed by people have attempt limits.
+8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
+9. Everything from outside is checked and bounded: sizes, counts, waiting times.
+10. If the hub can't tell whether someone may enter, they may not.
+11. Agents get no tool to add people, connect hosts or change the hub. The one exception is publishing pages (section 11): a session's own agents alone, only their
+    Pi's own pages, and a person can switch it off in Pi. Dev servers they open with Pi's tools are for the owner alone.
+
+## 11. Published pages
+
+An agent publishes a **folder of files** with an `index.html`: a page with its images, a file to download, a small site. One HTML file is a folder of one, so there is
+one way through the code. The hub keeps a **copy**, so it opens while the Pi is off.
+
+- **Publishing again replaces the whole folder** behind the same link, at once. Each answer is from the old one or the new one, never a mix.
+- Files are served as they are. No Markdown or diagrams drawn by the hub: an agent makes HTML of them.
+- **Private or public, said when publishing.** Private: only the owner, signed in. Public: anyone with the link, and only when the person asked for that. The tool's
+  description says so; nothing can enforce it. Publishing again keeps what it was, unless it says otherwise.
+- **Not in it:** programs on the server, sharing with single people, older versions, comments, statistics, expiry.
+
+**The upload** (`protocol/pages.ts`)
+
+- One request: a line of JSON with every file's name and size, then their bytes in that order. So the hub refuses what it won't take before the first byte, and there is no
+  form in which a link could be sent. A refused upload is read to its end all the same: a sender hears an answer only then.
+- **All files of a page are one file on the hub's disk**, a bundle, and the database says where in it each is. No name from outside is ever a path there.
+- The bundle is on the disk before the database names it, and deleted after the database forgot it. What a crash leaves behind the next start removes.
+- **Limits:** 50 MB for a file, 90 MB and 1000 files for a page (Cloudflare's free plan takes no request above 100 MB), 200 pages and 2 GB for all of a hub. An upload is given up
+  after 30 seconds of silence. At most 256 files are being read at once.
+- **On the Pi**, its server reads the files, on whatever machine the session works on, and only where its agents may work. Links in the folder are refused, by name. What starts
+  with a dot stays behind (`.git`, `.env`), and the agent is told.
+
+**The address**
+
+- `page--<32 random characters>.example.com`. No Pi's address has `--`. What stands before it is a feature's own (`Site.family`).
+- What a page asks of the hub, a Pi or a private page is refused as from any other address (rule 4). No cookie is set there but those of a private page's visit.
+- Each answer says: no search engine, no guessing of types, not in another site's frame, no copy in a cache without asking again. A service worker is refused: it would go on
+  showing a deleted page.
+- Scripts, pictures and fonts from elsewhere are allowed. Agents use them, and keeping them out would protect nobody.
+- **A page's script can set cookies for the whole domain**, as a Pi's page can. None of ours is taken from there, but enough of them make that browser's requests too large
+  for the hub, until they are deleted. Only a sandbox without an address would stop it, and that breaks what pages load of their own.
+
+**Whose they are**
+
+- The list at the hub is the owner's. A page outlives its Pi: no agent can change it then, and the owner can delete it.
+- Any session's agents can list, change and delete all pages of their Pi. So a guest who may write to an agent gets the links of all public pages. Switch these tools off where
+  guests are (`toolSwitches`, under **Agent tools**): keeping pages apart by session would cost more than it is worth.
+
+## 12. What the hub needs from its server
+
+Node 26.15+, a disk that stays, outgoing internet, and WebSockets passed through. A domain with:
+
+- `hub.example.com` for the hub
+- `*.example.com` for Pis, published pages and dev servers, one level deep, which Cloudflare's free certificate covers
+
+**Use a domain without other websites on it**, because of rule 4. Don't put Cloudflare Access *in front of* the hub:
+hosts couldn't connect.
+
+**On a server** (`Dockerfile`, `compose.yaml`)
+
+- **The hub listens at a socket file, not at a port.** Other programs on a Linux server reach every port of a container, also one that isn't published. The file is in a
+  volume that root alone can open, and cloudflared runs as the same user as the hub. So nobody but the tunnel can say who a visitor is (`ADDRESS_HEADER`), either.
+- One namespace for both containers was the other way. It breaks when the hub restarts alone: cloudflared stays in the old one.
+- The image is Node and the hub, without a shell. It writes to `/data` and to its socket only. SQLite keeps what is temporary in memory for that.
+- Someone's own proxy finds the hub at `127.0.0.1:4600`, and so does every program on that server.
+- **Whoever has `sudo` or is in the `docker` group on that server has the hub.** So a Pi there needs a user without either, or a server of its own.
+- **An older version runs on a newer one's database** as long as steps only add. Keep it so, or say in the release notes that going back needs the backup.
+
+**A release** (`.github/workflows/`): `main` is fast-forwarded to `dev`. If the version in `package.json` has no tag, the tests run, then the image is made for both kinds of
+processor, then the tag with a GitHub release. The tag is last and means "it is out", so a run that failed can run again.
+
+- No deploying from GitHub: it would need a key to the server that has the keys to everything.
+- Actions are pinned by commit, and there are two, both GitHub's own. No secrets: GitHub's token of each job may do only what that job does, and the one that may write to
+  the repository runs none of our packages.
+- In a fork nothing is published: `compose.yaml` names another repository's image.
+
+## 13. Where it stands
+
+| Done | In `npm run test:pi`, with real Pis and Chrome |
+|---|---|
+| One Pi, one owner | Chat, terminal and files in another browser. It comes back after the hub or the Pi restarted. A link that died silently: in both ends' own tests |
+| People by email | A guest with two browsers, out within five seconds of being removed |
+| Several Pis | From one to the other in two taps at 390 px |
+| Published pages | An agent publishes, a stranger reads, it changes behind its link, and is gone after deleting |
+| Computers | The real pi-env: commands, files, a terminal, dev servers, the computer use plugin's driver, either end going away |
+
+**Not proven**
+
+- Real Cloudflare and Google, the tunnel (Caddy stood in for it, at the same socket. cloudflared started, with a token of no tunnel), what Cloudflare's settings do to pages
+  (it can rewrite email addresses in them), Safari, phones, the Mac app, a laptop that really sleeps.
+- The workflows on GitHub. All tests pass in a Debian container too, and the hub ran on Docker in one: signing in, a Pi, updating, a broken update,
+  going back, backup, restoring, a restart of the server. A real server never did, nor the image on an Intel one for longer than a start.
+- The service that `pi-env install` sets up. A computer beside one at Radius. An Intel processor.
+- Controlling a screen. The remote desktop did show a Mac's screen through the hub.
+- A real Pi's download that runs while its guest is removed. Publishing from another machine than the Pi's own. A reader of a page who stalls for a minute.
+
+**Later, if wanted:** public dev servers, invite links, saved links to friends' Pis that open in a new tab, opening other Pis inside the Mac app.
+
+## 14. Tests
+
+**Never touch a Pi that someone uses, or its data.** Test Pis are temporary ones.
+
+- **Rules** (who may enter, who may open, which origin may call): plain tests with every case.
+- **The connection:** the hub against a scripted host that misbehaves: too fast, too large, silent, gone halfway. The plugin's end against a scripted Pi.
+- **Time:** what ends by time runs on a clock of the test's own.
+- **End to end:** temporary Pis, the real `pi-env`, Chrome. The plugin also in Pi's own test server.
+- **Rule 4** on https at `*.example.com` names that lead to this computer. To a browser `*.localhost` addresses are different sites, so there it holds back what it sends on a
+  real domain.
+- **Breaking rules on purpose** shows whether a test notices. Do it for every new rule of section 10.
+- **On GitHub** all of it runs for `dev`, for pull requests and again for a release, on Linux.
+- **Not built:** a run every week against the newest Pi Roam.
+
+## 15. Risks
+
+| Risk | What we do |
+|---|---|
+| A sign-in or relay mistake opens a computer | Section 10, with a test for each rule |
+| Pi Roam is in alpha and changes | We use its `v1` contracts only, which aren't all promised to stay. `connection/`, `machines/` and `pages/` use the most of them |
+| `pi-env`'s format is Radius's and can change | Only `machines/`, `protocol/pi-env.ts` and one function of the relay know it. The hub gives the version we tested |
+| The hub is down | Pis keep working locally. Keep SSH as a second way in |
+| It grows | "Not in it" in section 2 |
+
+## 16. Where to read
+
+| For | Read |
+|---|---|
+| People, sign-in, rosters | `pi:target-api` section 10, Pi's `plugins/sign-in/contract.server.ts` |
+| A plugin that does the same for Radius | Pi's `plugins/radius/`: `remote-*`, `roster-sync`, `access-report`, `connector`, `machine-*`, `device-*` |
+| How sharing through a relay is meant to work | Pi's repository, `apps/roam/docs/radius-sharing.md` |
+| A third-party plugin using the same parts | [pi-roam-tailnet](https://github.com/enkelm/pi-roam-tailnet) |
+| A working relay, and its mistakes already found | [OpenRadius](https://github.com/dontpanicv/openradius): `docs/SECURITY.md`, `docs/PROTOCOL.md` and its tests |
+| Machines | `pi-env/docs/agent.md` ("Relay host") and `protocol.md` |
+| Writing plugins | `pi:writing-plugins`, `pi:plugins` |
+| Better Auth | [Generic OAuth](https://better-auth.com/docs/plugins/generic-oauth), [the gate](https://better-auth.com/docs/concepts/users-accounts#callbacks) |
+| Cloudflare | [Access as an OIDC provider](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/saas-apps/generic-oidc-saas/), [One-time PIN](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/), [policies](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/) |
+
+These are references to learn from, not code to copy. Pi, OpenRadius and pi-roam-tailnet are MIT licensed: if any code is copied after all, keep its notice.
