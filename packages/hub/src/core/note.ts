@@ -1,16 +1,16 @@
 // A small page of the hub's own at an address below the domain, where the web app isn't. Plain HTML.
 
+import { readFileSync } from "node:fs";
 import { type Answer, hashSource, page } from "./answer.ts";
 
-const STYLE = `
-:root { color-scheme: light dark; }
+const STYLE = `${readFileSync(new URL("web/colors.css", import.meta.url), "utf8")}
 body { margin: 0; min-height: 100dvh; display: grid; place-items: center; font: 16px/1.5 system-ui, sans-serif;
-	background: light-dark(#fcfcfc, #1b1b1b); color: light-dark(#1c1c1a, #ecece8); }
+	background: var(--ground); color: var(--text); }
 main { max-width: 24rem; padding: 2rem 1.5rem; text-align: center; }
 h1 { margin: 0; font-size: 1.25rem; font-weight: 600; text-wrap: balance; }
-p { margin: .5rem 0 0; color: light-dark(#5f5f59, #a5a59d); text-wrap: pretty; }
+p { margin: .5rem 0 0; color: var(--soft); text-wrap: pretty; }
 a { display: inline-block; margin-top: 1.5rem; padding: .625rem 1.25rem; border-radius: .625rem; text-decoration: none; font-weight: 500;
-	background: light-dark(#7d1f3f, #962f50); color: #fff; }
+	background: var(--accent-fill); color: var(--on-accent); }
 `;
 
 const POLICY = `default-src 'none'; style-src ${hashSource(STYLE)}; base-uri 'none'`;

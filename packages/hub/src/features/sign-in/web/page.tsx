@@ -51,7 +51,7 @@ export function Page() {
 		<main className="page middle">
 			<img
 				alt=""
-				className="mark"
+				className="logo"
 				height="64"
 				src={new URL("../../../core/web/icon.svg", import.meta.url).href}
 				width="64"

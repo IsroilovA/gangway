@@ -84,7 +84,7 @@ Dockerfile            the hub's image. compose.yaml: the hub and its tunnel on a
 scripts/              try (all of it on this computer), dev-pi (a temporary Pi with the plugin), local/ (what they start), icons (draws the hub's)
 test/                 all of it with real Pis and a real browser
 packages/
-  protocol/           what hub and plugin say to each other: types, checks, frames, and the arithmetic both ends share
+  protocol/           what hub and plugin say to each other: types, checks, frames, the arithmetic both ends share, and the logo
   hub/from-pi.ts      what the build takes from Pi's packages: pi-env, Pi's icons
   hub/src/
     main.ts           starts it. owner-link.ts prints the owner's link, healthy.ts says whether it works

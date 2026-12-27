@@ -1,0 +1,20 @@
+/* The hub's colours, for its pages, its notes (`note.ts`) and what surrounds them (`vite.config.ts`, `screen.ts`). */
+
+:root {
+	color-scheme: light dark;
+	/* Pi's, so that going there and back is no flash. */
+	--ground-light: #fcfcfc;
+	--ground-dark: #1b1b1b;
+	--ground: light-dark(var(--ground-light), var(--ground-dark));
+	--card: light-dark(#ffffff, #242422);
+	--line: light-dark(#e3e3de, #343330);
+	--text: light-dark(#1c1c1a, #ecece8);
+	--soft: light-dark(#63635c, #a5a59d);
+	--accent: light-dark(#7d1f3f, #e58fb0);
+	/* Below text. In the dark, what reads well as text is too pale for it. */
+	--accent-fill: light-dark(#7d1f3f, #962f50);
+	--on-accent: #ffffff;
+	--danger: light-dark(#b3261e, #f2a49e);
+	--on-danger: light-dark(#ffffff, #3a0b08);
+	--online: light-dark(#2f9e6e, #58c795);
+}
