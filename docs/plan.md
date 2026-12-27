@@ -73,6 +73,7 @@ addresses for dev servers.
   domain has one rule instead: public, or a visit that stands. There the front door checks which page a WebSocket comes from.
   The hub's own address has WebSockets for hosts alone.
 - **Each piece of data has one owner** (section 6). Everything else asks for it or follows it.
+- **Nothing is carried over from another version,** neither data nor messages. A feature states its tables as they are now, and a hub that finds others stops at its start and says so.
 - **Rules return, one place acts.** "May this person open this Pi?" is a plain function that answers as whom, or no.
 - **One concept per file.** Types carry the rules, comments say why.
 - **Screens are simple and texts short.** What isn't needed goes. Nothing explains what is obvious.

@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import type { PageHead } from "@gangway/protocol";
-import type { Database, Tables } from "../../core/database.ts";
+import type { Database } from "../../core/database.ts";
 
 export type Page = {
 	readonly id: string;
@@ -22,28 +22,24 @@ export type PageFile = { readonly path: string; readonly start: number; readonly
 /** What was uploaded: the bundle that is complete, and what is in it. */
 export type Upload = { readonly head: PageHead; readonly bundle: string };
 
-export const PAGE_TABLES: Tables = {
-	feature: "pages",
-	steps: [
-		// A page outlives its host: what someone published doesn't vanish because a computer was replaced.
-		`CREATE TABLE pages (
-			id TEXT PRIMARY KEY,
-			host TEXT REFERENCES hosts (id) ON DELETE SET NULL,
-			title TEXT NOT NULL,
-			public INTEGER NOT NULL,
-			bundle TEXT NOT NULL UNIQUE,
-			bytes INTEGER NOT NULL,
-			published_at INTEGER NOT NULL
-		) STRICT;
-		CREATE TABLE page_files (
-			page TEXT NOT NULL REFERENCES pages (id) ON DELETE CASCADE,
-			path TEXT NOT NULL,
-			start INTEGER NOT NULL,
-			size INTEGER NOT NULL,
-			PRIMARY KEY (page, path)
-		) STRICT, WITHOUT ROWID`,
-	],
-};
+/** A page outlives its host: what someone published doesn't vanish because a computer was replaced. */
+export const PAGE_TABLES = `
+	CREATE TABLE pages (
+		id TEXT PRIMARY KEY,
+		host TEXT REFERENCES hosts (id) ON DELETE SET NULL,
+		title TEXT NOT NULL,
+		public INTEGER NOT NULL,
+		bundle TEXT NOT NULL UNIQUE,
+		bytes INTEGER NOT NULL,
+		published_at INTEGER NOT NULL
+	) STRICT;
+	CREATE TABLE page_files (
+		page TEXT NOT NULL REFERENCES pages (id) ON DELETE CASCADE,
+		path TEXT NOT NULL,
+		start INTEGER NOT NULL,
+		size INTEGER NOT NULL,
+		PRIMARY KEY (page, path)
+	) STRICT, WITHOUT ROWID`;
 
 type Row = Omit<Page, "public"> & { readonly public: number };
 

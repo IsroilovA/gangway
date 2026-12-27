@@ -156,8 +156,16 @@ When the notes say that `compose.yaml` changed, get it again before that. Change
 curl -fsSL https://raw.githubusercontent.com/isroilova/gangway/main/compose.yaml -o compose.yaml
 ```
 
-**To go back,** set `HUB_VERSION` in `.env` to the version before, and [restore](#back-up-and-restore) the backup you made with it. An older hub can't always read what a
-newer one stored.
+**A version may keep its data in another way.** Then the hub doesn't start, and `docker compose logs hub` says that the data is of another version. Nothing is carried over: this
+deletes what it has, and you connect your Pis and computers again:
+
+```sh
+docker compose down --volumes && docker compose up -d --wait
+```
+
+In each Pi, press **Disconnect** first. On each computer, run the new command from the hub.
+
+**To go back,** set `HUB_VERSION` in `.env` to the version before, and [restore](#back-up-and-restore) the backup you made with it.
 
 ## Back up and restore
 
@@ -171,7 +179,7 @@ docker compose start hub
 
 Keep `data.tar` and `.env` somewhere else, and safe. Together they open everything.
 
-**To restore,** put both files in `/opt/gangway`; on a new server, do [step 1](#1-prepare-the-server) first. **The first command deletes what the hub has now:**
+**To restore,** with the version that made the backup, put both files in `/opt/gangway`; on a new server, do [step 1](#1-prepare-the-server) first. **The first command deletes what the hub has now:**
 
 ```sh
 docker compose down --volumes

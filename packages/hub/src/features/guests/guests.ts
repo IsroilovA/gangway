@@ -2,33 +2,17 @@
 // here, and nothing here says what a guest may do.
 
 import type { GuestReport, Who } from "@gangway/protocol";
-import type { Database, Tables } from "../../core/database.ts";
+import type { Database } from "../../core/database.ts";
 
-export const GUEST_TABLES: Tables = {
-	feature: "guests",
-	steps: [
-		// They go with their host, in the same write: nobody has to remember it.
-		`CREATE TABLE guests (
-			host TEXT NOT NULL REFERENCES hosts (id) ON DELETE CASCADE,
-			email TEXT NOT NULL,
-			id TEXT NOT NULL,
-			PRIMARY KEY (host, email)
-		) STRICT;
-		CREATE INDEX guests_by_email ON guests (email)`,
-		"ALTER TABLE guests DROP COLUMN id",
-		// Those of a Pi that is offline now stay in.
-		`ALTER TABLE guests RENAME TO by_email;
-		CREATE TABLE guests (
-			host TEXT NOT NULL REFERENCES hosts (id) ON DELETE CASCADE,
-			known_by TEXT NOT NULL,
-			id TEXT NOT NULL,
-			PRIMARY KEY (host, known_by, id)
-		) STRICT;
-		INSERT INTO guests SELECT host, 'email', email FROM by_email;
-		DROP TABLE by_email;
-		CREATE INDEX guests_by_id ON guests (id)`,
-	],
-};
+/** They go with their host, in the same write: nobody has to remember it. */
+export const GUEST_TABLES = `
+	CREATE TABLE guests (
+		host TEXT NOT NULL REFERENCES hosts (id) ON DELETE CASCADE,
+		known_by TEXT NOT NULL,
+		id TEXT NOT NULL,
+		PRIMARY KEY (host, known_by, id)
+	) STRICT;
+	CREATE INDEX guests_by_id ON guests (id)`;
 
 export class Guests {
 	readonly #database: Database;

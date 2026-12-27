@@ -3,7 +3,7 @@
 
 import { randomUUID } from "node:crypto";
 import type { HostKind } from "../../core/access.ts";
-import type { Database, Tables } from "../../core/database.ts";
+import type { Database } from "../../core/database.ts";
 import { hashOf } from "../../core/random.ts";
 import { labelFor } from "./labels.ts";
 
@@ -18,19 +18,15 @@ export type Host = {
 /** `id`: a new one, unless the host has its own. */
 type NewHost = Pick<Host, "kind" | "name"> & { readonly id?: string; readonly secretHash: string };
 
-export const HOST_TABLES: Tables = {
-	feature: "hosts",
-	steps: [
-		`CREATE TABLE hosts (
-			id TEXT PRIMARY KEY,
-			kind TEXT NOT NULL,
-			name TEXT NOT NULL,
-			label TEXT NOT NULL UNIQUE,
-			secret_hash TEXT NOT NULL UNIQUE,
-			added_at INTEGER NOT NULL
-		) STRICT`,
-	],
-};
+export const HOST_TABLES = `
+	CREATE TABLE hosts (
+		id TEXT PRIMARY KEY,
+		kind TEXT NOT NULL,
+		name TEXT NOT NULL,
+		label TEXT NOT NULL UNIQUE,
+		secret_hash TEXT NOT NULL UNIQUE,
+		added_at INTEGER NOT NULL
+	) STRICT`;
 
 const COLUMNS = "id, kind, name, label";
 

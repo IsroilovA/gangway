@@ -3,12 +3,7 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlite";
-
-/**
- * One feature's tables: SQL steps, each run once and in order. A step that has shipped never changes; a change is a new
- * step at the end.
- */
-export type Tables = { readonly feature: string; readonly steps: readonly string[] };
+import { hashOf } from "./random.ts";
 
 export class Database {
 	/** For Better Auth, which keeps its tables in the same file. */
@@ -24,18 +19,17 @@ export class Database {
 		);
 	}
 
-	setUp(all: readonly Tables[]): void {
-		this.raw.exec("CREATE TABLE IF NOT EXISTS steps (feature TEXT PRIMARY KEY, done INTEGER NOT NULL) STRICT");
-		for (const { feature, steps } of all) {
-			const done = this.one<{ done: number }>("SELECT done FROM steps WHERE feature = ?", feature)?.done ?? 0;
-			this.together(() => {
-				for (const step of steps.slice(done)) this.raw.exec(step);
-				this.run(
-					"INSERT INTO steps VALUES (?, ?) ON CONFLICT (feature) DO UPDATE SET done = excluded.done",
-					feature,
-					Math.max(done, steps.length),
-				);
-			});
+	/** Makes `tables`, the features' SQL for them, in a new file. One that has others is refused: nothing is carried over. */
+	setUp(tables: readonly string[]): void {
+		const sql = tables.join(";");
+		// What SQLite keeps for this is a number.
+		const version = Number.parseInt(hashOf(sql).slice(0, 7), 16);
+		if (this.one<{ user_version: number }>("PRAGMA user_version")?.user_version === version) return;
+		try {
+			this.together(() => this.raw.exec(`${sql}; PRAGMA user_version = ${version}`));
+		} catch (error) {
+			const why = error instanceof Error ? error.message : "failed";
+			throw new Error(`The hub's data is of another version. Start with an empty data folder (${why})`);
 		}
 	}
 

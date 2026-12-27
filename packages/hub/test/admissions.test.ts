@@ -1,13 +1,10 @@
 // Guests without an email: a browser that chose so at an invite link, and what everybody else tries with its cookie.
 
-import { DatabaseSync } from "node:sqlite";
 import type { Who } from "@gangway/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { freePort } from "../../../scripts/local/free-port.ts";
 import { type LocalProvider, startProvider } from "../../../scripts/local/provider.ts";
-import { Database } from "../src/core/database.ts";
 import { aloneAt } from "../src/features/door/contract.ts";
-import { GUEST_TABLES, Guests } from "../src/features/guests/guests.ts";
 import { Browser } from "./support/browser.ts";
 import {
 	connectHost,
@@ -324,18 +321,4 @@ describe("rule 4: another page can't choose for someone", () => {
 		const choice = await new Browser(hub.port).load(url("/join"));
 		expect(choice.headers["content-security-policy"]).toContain("frame-ancestors 'none'");
 	});
-});
-
-it("those a hub knew by email before are still in, also of a Pi that is offline now", () => {
-	const database = new Database(new DatabaseSync(":memory:"));
-	database.raw.exec("CREATE TABLE hosts (id TEXT PRIMARY KEY); INSERT INTO hosts VALUES ('mac')");
-	database.setUp([{ ...GUEST_TABLES, steps: GUEST_TABLES.steps.slice(0, 2) }]);
-	database.run("INSERT INTO guests VALUES ('mac', 'bob@example.com')");
-	database.setUp([GUEST_TABLES]);
-	const guests = new Guests(database);
-	expect(guests.isGuestAt("mac", { by: "email", id: "bob@example.com" })).toBe(true);
-	expect(guests.isGuest("bob@example.com")).toBe(true);
-	database.run("DELETE FROM hosts");
-	expect(guests.isGuest("bob@example.com")).toBe(false);
-	database.close();
 });

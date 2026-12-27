@@ -5,11 +5,11 @@ import type { Who } from "@gangway/protocol";
 import type { Access, Someone } from "./access.ts";
 import type { Answer } from "./answer.ts";
 import type { Limit } from "./attempts.ts";
-import type { Tables } from "./database.ts";
 import type { Route, SocketRoute, Upgrade } from "./route.ts";
 
 export type Feature = {
-	readonly tables?: Tables;
+	/** SQL that makes its tables, as they are now. It owns them: nobody reads another's. */
+	readonly tables?: string;
 	/** Its page in the web app, as `web/page.tsx` shows it. Without the right to see it, one is led to the sign-in and back. */
 	readonly pages?: readonly WebPage[];
 	readonly routes?: readonly Route[];
