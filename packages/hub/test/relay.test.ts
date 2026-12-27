@@ -288,7 +288,7 @@ describe("a browser that", () => {
 				// As much as the hub and the connection take, so that some of it has to wait.
 				let sent = 0;
 				let stalled = 0;
-				while (stalled < 20) {
+				while (stalled < 100) {
 					const room = host.credited(channel) + 1024 * 1024 - sent;
 					stalled = room > 0 ? 0 : stalled + 1;
 					for (let left = room; left > 0; left -= WINDOW_BYTES)
