@@ -41,7 +41,7 @@ their name, and are in. They see only what you shared.
 - **They are in with that one browser.** If they sign out there, they need a new link. With **Continue with email** they can use all their devices.
 - **Whoever may write to an agent can do what the agent can do,** on its computer and on every computer at your hub.
 - **To remove someone,** open **Settings → Gangway → People**. It lists everyone who came in, by name, and email if they gave one. A link that still works lets them in again, so revoke
-  it in **Share** too.
+  it in **Share** too. Only **Remove** takes their roles away: if you just end their sign-ins, they come back with their old roles by such a link.
 
 If the Pi is signed in to Radius with remote access on, its links lead to Radius and not to your hub.
 
