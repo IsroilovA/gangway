@@ -10,7 +10,6 @@ import {
 	GuestReport,
 	inviteAt,
 	isInvite,
-	openedChannel,
 	parsed,
 	parseHostMessage,
 	parseHubMessage,
@@ -29,8 +28,8 @@ describe("a host's control message", () => {
 		expect(parseHostMessage('{"version":2,"type":"ping"}')).toEqual({ version: 2, type: "ping" });
 	});
 
-	it("may have fields we don't know yet", () => {
-		expect(host({ type: "credit", bytes: 1, later: true })).toBeDefined();
+	it("may have fields we don't ask for", () => {
+		expect(host({ type: "credit", bytes: 1, more: true })).toBeDefined();
 	});
 
 	it.each([
@@ -97,12 +96,6 @@ describe("the hub's control message", () => {
 		for (const machines of [undefined, [{ id: "x", name: "Attic" }], [{ id }], Array(101).fill({ id, name: "a" })])
 			expect(parseHubMessage(JSON.stringify({ ...told, machines }))).toBeUndefined();
 		expect(parseHostMessage(JSON.stringify(told))).toBeUndefined();
-	});
-
-	it("can be refused by its channel, also by a host that is too old to understand it", () => {
-		expect(openedChannel(JSON.stringify({ ...open, principal: { kind: "guest" } }))).toBe(id);
-		expect(openedChannel(JSON.stringify({ ...open, connection_id: "x" }))).toBeUndefined();
-		expect(openedChannel('{"version":2,"type":"later"}')).toBeUndefined();
 	});
 
 	it("asks only for paths at the host", () => {

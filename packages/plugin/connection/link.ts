@@ -19,7 +19,6 @@ import {
 	LINK_MESSAGE_MAX,
 	linkPath,
 	type Machines,
-	openedChannel,
 	parseHubMessage,
 } from "../../protocol/index.ts";
 import type { LinkStatus } from "../contract.ts";
@@ -212,11 +211,6 @@ class Link {
 				return this.#channels.get(message.connection_id)?.close();
 			case "machines":
 				return this.#parts.computers(message.machines);
-			case undefined: {
-				// A newer hub may say more than we know. A browser waits behind a channel, so that gets a no.
-				const id = openedChannel(text);
-				if (id !== undefined) this.#linkOf(id).say({ type: "connection_close", code: CLOSE.refused });
-			}
 		}
 	}
 

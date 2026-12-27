@@ -353,7 +353,6 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
   asked again then whether they may. A page load waits two seconds and then says that the host is offline: Pi's service worker shows an empty page after three. A Pi asks for a lost hub again after a quarter of a second, and every five seconds in the end. A silent link is given up after 30.
 - **A host that breaks the protocol loses its link** (1002, never the code for a removed host), and comes back afresh. Both ends log it without content. What only its answer
   to one request breaks costs that request alone: the plugin checks its answers with the hub's own check before they go.
-- A channel an older plugin doesn't understand is refused, so that no browser waits behind it.
 - **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back, 52
   MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. The owner has their own 128 and 64 also
   where guests took all of a host's. A request of someone who only joins ends after 30 seconds, whatever it is doing. A request counts until its browser has the

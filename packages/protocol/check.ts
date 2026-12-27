@@ -1,5 +1,5 @@
 // Checks for what comes from outside: a check is a type guard, so what passed it has its type.
-// A field a check doesn't name is allowed and ignored: the other end may be newer.
+// A field a check doesn't name is allowed and ignored: pi-env says more than we ask for.
 
 export type Check<T> = (value: unknown) => value is T;
 

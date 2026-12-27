@@ -328,7 +328,7 @@ describe("the link", () => {
 	});
 });
 
-describe("before a hub that is broken, newer or gone quiet, the link", () => {
+describe("before a hub that is broken or gone quiet, the link", () => {
 	const scripted: { stop: () => Promise<void> }[] = [];
 	afterEach(async () => {
 		vi.useRealTimers();
@@ -397,15 +397,6 @@ describe("before a hub that is broken, newer or gone quiet, the link", () => {
 		hubs[2]?.close(1001, "Restart");
 		await eventually(() => hubs.length === 4);
 		expect(why).toEqual(["1002 Protocol error", "1001 Restart", "1001 Restart"]);
-	});
-
-	it("refuses a channel it doesn't understand, so that nobody waits behind it", async () => {
-		const { hub, heard } = await linked();
-		hub.send(JSON.stringify({ ...opening, principal: { kind: "someone new" } }));
-		await eventually(() => heard.length > 0);
-		expect(heard.map((text) => JSON.parse(text))).toEqual([
-			{ version: 2, type: "connection_close", connection_id: id, code: 1008 },
-		]);
 	});
 
 	it("passes nothing on once it is given up here: whoever would hear it may be gone", async () => {

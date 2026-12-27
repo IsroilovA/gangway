@@ -121,9 +121,5 @@ export type MachineMessage = Omit<ChannelOpen, "principal" | "public_origin" | "
 export const HostMessage = either(Beat, either(Credit, either(Close, Response)));
 export type HostMessage = Checked<typeof HostMessage>;
 
-/** The channel a message of the hub's opens, whatever else it says: one we don't understand is refused by its id. */
-const Opening = object({ type: one("connection_open"), connection_id: ChannelId });
-export const openedChannel = (source: string): string | undefined => parsed(source, Opening)?.connection_id;
-
 export const parseHubMessage = (source: string): HubMessage | undefined => parsed(source, HubMessage);
 export const parseHostMessage = (source: string): HostMessage | undefined => parsed(source, HostMessage);
