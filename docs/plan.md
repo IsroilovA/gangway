@@ -147,7 +147,8 @@ So the hub answers "who is this?" and the Pi answers "what may they do?".
 
 ### Signing in
 
-1. The person opens the hub and picks a provider: **Continue with email** (Cloudflare, which sends a code) or **Continue with Google**.
+1. The person opens the hub and picks a provider: **Continue with email** (Cloudflare, which sends a code) or **Continue with Google**. With one provider there is nothing
+   to pick, and the hub leads straight to it.
 2. Better Auth receives the verified identity.
 3. **The gate** lets them in only if the email is the owner's, or in some Pi's current list. Nobody else gets an account.
 
@@ -163,6 +164,9 @@ So the hub answers "who is this?" and the Pi answers "what may they do?".
 - **Limits of tries are ours, declared on the route**, and Better Auth's is off. Access is judged first, then a host counts by its id, and everyone else by the
   visitor's address (IPv6 by its first half, since one home has billions). A proxy names it in a header (`ADDRESS_HEADER`). Without it everybody shares one limit.
 - A browser has one sign-in: a new one ends the one before, so signing out ends all that was opened.
+- **The hub's own page shows with one provider too** after a refusal, which it explains, and in a browser that was signed in before: the provider may still know the person
+  (Cloudflare does for a day), and going there would undo their signing out. Such a browser is known by the cookie of its ended sign-in, which signing out leaves there.
+  So it holds wherever that was ended: at the hub, in Pi, on another device. After 30 days without use it is one more press.
 - **Sign out everywhere** ends all of a person's sign-ins, for a lost device or a copied cookie: each would last for as long as someone uses it.
 - **It lasts 30 days after a browser last used it**, at the hub or at a Pi. Asking whether it stands only reads: the hub asks all the time, and once prolonged
   every sign-in for ever that way.

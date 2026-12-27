@@ -192,7 +192,7 @@ describe("a dev server", () => {
 	const isShut = async (address: string) => {
 		const stranger = await (await browser.newContext()).newPage();
 		await stranger.goto(address);
-		await stranger.waitForURL(`${stack.hub}/sign-in**`);
+		await stranger.locator("input[name=login]").waitFor();
 		await stranger.context().close();
 	};
 

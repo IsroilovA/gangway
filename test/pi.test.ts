@@ -253,7 +253,7 @@ describe("a page an agent publishes", () => {
 		await isPublic.click();
 		await expect.poll(() => isPublic.getAttribute("aria-checked")).toBe("false");
 		await stranger.reload();
-		await stranger.waitForURL(`${stack.hub}/sign-in**`);
+		await stranger.locator("input[name=login]").waitFor();
 		const [mine] = await Promise.all([
 			list.waitForEvent("popup"),
 			list.getByRole("link", { name: /A trip to the sea/ }).click(),

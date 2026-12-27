@@ -31,6 +31,8 @@ type RouteSpec<A extends Access, P extends string, B> = {
 	readonly encoding?: "form";
 	/** How often one address may try. */
 	readonly limit?: Limit;
+	/** What it answers beyond the limit, where that isn't just a refusal. */
+	readonly beyond?: Answer;
 	readonly handle: (ask: Asked<A, P> & { readonly body: B }) => Answer | Promise<Answer>;
 };
 

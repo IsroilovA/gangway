@@ -104,7 +104,11 @@ export const providerEnv = (id: string, discoveryUrl: string, more: Readonly<Rec
 /** Signs in as `name` at provider `id`, by its form. */
 export async function signInAt(hub: TestHub, browser: Browser, id: string, name: string, next?: string): Promise<Page> {
 	const started = await browser.ask(`${hub.settings.hub}/api/sign-in`, post({ provider: id, next }));
-	const form = await browser.load(JSON.parse(started.body).url);
+	return proveAs(browser, await browser.load(JSON.parse(started.body).url), name);
+}
+
+/** Fills in a provider's `form` as `name`, and goes where that leads. A provider that still knew them showed none. */
+export async function proveAs(browser: Browser, form: Page, name: string): Promise<Page> {
 	const action = /action="([^"]+)"/.exec(form.body)?.[1];
 	if (action === undefined) return form;
 	const answer = await browser.ask(new URL(action, form.url).href, {

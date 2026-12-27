@@ -7,8 +7,11 @@ const isBack = (url: URL) => url.hostname.endsWith(".localhost") && url.pathname
 /** Proves at the sign-in service to be `who`. */
 export async function prove(page: Page, who: string): Promise<void> {
 	const name = page.locator("input[name=login]");
-	await page.getByRole("button", { name: "Continue with email" }).click();
+	// The hub asks first only where someone was signed in before, or was refused.
+	const first = page.getByRole("button", { name: "Continue with email" });
 	// Within a second of the last time, the sign-in service still knows this browser and asks nothing.
+	await Promise.race([first.or(name).waitFor(), page.waitForURL(isBack)]);
+	if (await first.isVisible()) await first.click();
 	await Promise.race([name.waitFor(), page.waitForURL(isBack)]);
 	if (isBack(new URL(page.url()))) return;
 	await name.fill(who);

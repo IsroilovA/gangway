@@ -14,5 +14,5 @@ export type Refused =
 	| "provider_silent"
 	| "failed";
 
-/** Where a sign-in ends that was refused. The page reads `error`. */
-export const refusedPage = (error: Refused): string => `/sign-in?${new URLSearchParams({ error })}`;
+/** Where a sign-in ends that was refused. The page reads `error`, and goes on to `next` after another try. */
+export const refusedPage = (error: Refused, next = "/"): string => `/sign-in?${new URLSearchParams({ error, next })}`;

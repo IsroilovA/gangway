@@ -1,14 +1,16 @@
 // What a feature adds to the hub. `hub.ts` lists them; the core knows no feature by name.
 
-import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:http";
 import type { Access, Person } from "./access.ts";
+import type { Answer } from "./answer.ts";
+import type { Limit } from "./attempts.ts";
 import type { Tables } from "./database.ts";
 import type { Route, SocketRoute, Upgrade } from "./route.ts";
 
 export type Feature = {
 	readonly tables?: Tables;
 	/** Its page in the web app, as `web/page.tsx` shows it. Without the right to see it, one is led to the sign-in and back. */
-	readonly pages?: readonly { readonly path: string; readonly access: Access }[];
+	readonly pages?: readonly WebPage[];
 	readonly routes?: readonly Route[];
 	readonly sockets?: readonly SocketRoute[];
 	/** Answers at addresses below the domain. */
@@ -23,6 +25,19 @@ export type Feature = {
 	readonly tidy?: (now: number) => void;
 	/** The hub stops. */
 	readonly stop?: () => void;
+};
+
+export type WebPage = {
+	readonly path: string;
+	readonly access: Access;
+	/** Leads on without showing the page, where it can. Beyond the limit the page shows. */
+	readonly skip?: {
+		readonly limit: Limit;
+		readonly to: (ask: {
+			readonly query: URLSearchParams;
+			readonly headers: IncomingHttpHeaders;
+		}) => Promise<Answer | undefined>;
+	};
 };
 
 /** Everything at the addresses `<label>.<domain>` of one family. It streams, so it gets the request itself. */

@@ -12,6 +12,7 @@ import { type Identify, signInPage } from "../../core/front-door.ts";
 import type { Log } from "../../core/log.ts";
 import { pathAt } from "../../core/places.ts";
 import { route } from "../../core/route.ts";
+import { isPageLoad } from "../../core/sender.ts";
 import type { Settings } from "../../core/settings.ts";
 import { Accounts } from "./accounts.ts";
 import { AUTH_PATH, createAuth } from "./auth.ts";
@@ -84,11 +85,45 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 			...(body === undefined ? {} : { body: JSON.stringify(body) }),
 		});
 
-	/** Ends the sign-in this browser has, if any. Answers the cookies that make it forget. */
-	const forget = async (headers: IncomingHttpHeaders): Promise<readonly string[]> => {
-		const answer = await auth.handler(asked("/sign-out", headers, {}));
+	/** Ends the sign-in this browser has, if any. It keeps the cookie, which opens nothing now: see `straightOn`. */
+	const forget = async (headers: IncomingHttpHeaders): Promise<void> => {
+		await auth.handler(asked("/sign-out", headers, {}));
 		onEnded();
-		return answer.headers.getSetCookie();
+	};
+
+	/** Begins a sign-in: where at the provider to go, with the cookies to come back with. */
+	const begin = async (provider: string, next: string, headers: IncomingHttpHeaders) => {
+		const answer = await providers.answer(
+			provider,
+			asked("/sign-in/social", headers, {
+				provider,
+				callbackURL: settings.hub + next,
+				errorCallbackURL: settings.hub + signInPage(next),
+				disableRedirect: true,
+			}),
+		);
+		if (answer === "unknown") return answer;
+		if (answer === "silent" || !answer.ok) return "silent";
+		const { url } = (await answer.json()) as { url: string };
+		return { url, cookies: answer.headers.getSetCookie() };
+	};
+
+	/**
+	 * With one provider there is nothing to pick, so its page comes at once. Not after a refusal, which our page explains, and
+	 * not in a browser that was signed in before: the provider may still know them, and would undo their signing out. Such a
+	 * browser has the cookie of the sign-in that ended, wherever that was ended.
+	 */
+	const straightOn = async ({ query, headers }: { query: URLSearchParams; headers: IncomingHttpHeaders }) => {
+		const [only, ...others] = settings.providers;
+		if (only === undefined || others.length > 0 || query.has("error")) return undefined;
+		if (cookieIn(headers.cookie, SESSION_COOKIE) !== undefined) return undefined;
+		// The health check is none, and no provider's business.
+		if (!isPageLoad({ method: "GET", headers })) return undefined;
+		const next = pathAt(settings.hub, query.get("next"));
+		const begun = await begin(only.id, next, headers);
+		return typeof begun === "string"
+			? redirect(refusedPage("provider_silent", next))
+			: redirect(begun.url, begun.cookies);
 	};
 
 	/**
@@ -125,7 +160,7 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 			onEnded();
 		},
 		feature: {
-			pages: [{ path: "/sign-in", access: "public" }],
+			pages: [{ path: "/sign-in", access: "public", skip: { limit: TRIES, to: straightOn } }],
 			start: async () => {
 				await migrate(auth);
 				// Another owner in the settings.
@@ -146,20 +181,12 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 					limit: TRIES,
 					body: Picked,
 					handle: async ({ headers, body }) => {
-						const next = pathAt(settings.hub, body.next);
-						const answer = await providers.answer(
-							body.provider,
-							asked("/sign-in/social", headers, {
-								provider: body.provider,
-								callbackURL: settings.hub + next,
-								errorCallbackURL: settings.hub + signInPage(next),
-								disableRedirect: true,
-							}),
-						);
-						if (answer === "unknown") return refusal(404, "not_found");
-						if (answer === "silent" || !answer.ok) return refusal(502, "provider_silent");
-						const { url } = (await answer.json()) as { url: string };
-						return withCookies(json({ url }), answer.headers.getSetCookie());
+						const begun = await begin(body.provider, pathAt(settings.hub, body.next), headers);
+						if (begun === "unknown") return refusal(404, "not_found");
+						if (begun === "silent") return refusal(502, "provider_silent");
+						const answer = json({ url: begun.url });
+						const cookies = begun.cookies.map((each) => ["set-cookie", each] as const);
+						return { ...answer, headers: [...answer.headers, ...cookies] };
 					},
 				}),
 				// Where a provider sends people back.
@@ -196,7 +223,10 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 					method: "POST",
 					path: "/api/sign-out",
 					access: "public",
-					handle: async ({ headers }) => withCookies(done, await forget(headers)),
+					handle: async ({ headers }) => {
+						await forget(headers);
+						return done;
+					},
 				}),
 				// Also where someone else has a browser of theirs, or a copy of its cookies.
 				route({
@@ -213,8 +243,3 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 		},
 	};
 }
-
-const withCookies = (answer: Answer, cookies: readonly string[]): Answer => ({
-	...answer,
-	headers: [...answer.headers, ...cookies.map((each) => ["set-cookie", each] as const)],
-});

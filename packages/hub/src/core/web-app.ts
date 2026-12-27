@@ -28,7 +28,15 @@ export function webApp(folder: string, features: readonly Feature[]): Feature {
 	const pages = features.flatMap((feature) => feature.pages ?? []);
 	return {
 		routes: [
-			...pages.map(({ path, access }) => route({ method: "GET", path, access, handle: () => page(shell) })),
+			...pages.map(({ path, access, skip }) =>
+				route({
+					method: "GET",
+					path,
+					access,
+					...(skip && { limit: skip.limit, beyond: page(shell) }),
+					handle: async (ask) => (await skip?.to(ask)) ?? page(shell),
+				}),
+			),
 			route({
 				method: "GET",
 				path: "/api/me",

@@ -154,7 +154,7 @@ describe("a public page", () => {
 		expect((await stranger.ask(`${page.address}/data.bin`)).status).toBe(404);
 		expect(bundles()).toEqual(named());
 		await publish(hub, mac, { page: page.page, public: false });
-		expect((await stranger.load(page.address)).url).toContain("/sign-in?");
+		expect((await stranger.load(page.address)).url).toContain("/interaction/");
 		await removeAtHub(page.page);
 	});
 });
@@ -163,7 +163,7 @@ describe("a private page", () => {
 	it("opens for the signed-in owner alone, in the way a Pi opens", async () => {
 		const page = await publish(hub, mac, { files: { "index.html": "mine", "a/b.html": "deep" } });
 		expect(page.public).toBe(false);
-		expect((await stranger.load(page.address)).url).toContain("/sign-in?next=");
+		expect((await stranger.load(page.address)).url).toContain("/interaction/");
 		expect((await stranger.ask(`${page.address}/index.html`)).status).toBe(401);
 
 		const opened = await owner.load(`${page.address}/a/b.html?x=1`);

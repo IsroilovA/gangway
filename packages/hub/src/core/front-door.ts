@@ -92,7 +92,7 @@ export function createFrontDoor({ settings, features, identify, log }: Parts): S
 			if (verdict === "forbidden") return loads ? redirect("/") : refusal(403, "forbidden");
 			return loads ? redirect(signInPage(url.pathname + url.search)) : refusal(401, "signed_out");
 		}
-		if (!mayTry(route, request, caller.host?.id)) return refusal(429, "too_many_attempts");
+		if (!mayTry(route, request, caller.host?.id)) return route.beyond ?? refusal(429, "too_many_attempts");
 
 		let body: unknown;
 		if (route.body === "stream") body = request;

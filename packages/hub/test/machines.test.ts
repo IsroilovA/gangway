@@ -158,7 +158,7 @@ describe("adding a computer", () => {
 		const stranger = new Browser(hub.port);
 		expect((await stranger.ask(url("/api/computers"))).status).toBe(401);
 		expect((await stranger.ask(url("/api/computers/command"), post())).status).toBe(401);
-		expect((await stranger.load(url("/computers"))).url).toContain("/sign-in");
+		expect((await stranger.load(url("/computers"))).url).toContain("/interaction/");
 	});
 
 	it("again on the same computer keeps it the same one, with a new credential", async () => {

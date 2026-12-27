@@ -1,4 +1,5 @@
-// Signing in: one button per way in the settings, and why someone wasn't let in.
+// Signing in: one button per way in the settings, and why someone wasn't let in. With one way it mostly doesn't show: see
+// `straightOn` in `../index.ts`.
 
 import { useState } from "react";
 import { ask, wordsFor } from "../../../core/web/ask.ts";
