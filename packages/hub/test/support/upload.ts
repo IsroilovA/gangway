@@ -6,12 +6,18 @@ import type { TestHub } from "./hub.ts";
 import type { ScriptedHost } from "./scripted-host.ts";
 
 type Files = Readonly<Record<string, string>>;
-type Sent = { readonly title?: unknown; readonly public?: unknown; readonly files?: Files; readonly page?: string };
+type Sent = {
+	readonly title?: unknown;
+	readonly public?: unknown;
+	readonly name?: unknown;
+	readonly files?: Files;
+	readonly page?: string;
+};
 
 /** A page's upload: `files` by path. */
 export function uploadOf({ title = "A page", files = { "index.html": "<h1>hello</h1>" }, ...more }: Sent): string {
 	const listed = Object.entries(files).map(([path, text]) => ({ path, size: Buffer.byteLength(text) }));
-	return `${JSON.stringify({ title, public: more.public, files: listed })}\n${Object.values(files).join("")}`;
+	return `${JSON.stringify({ title, public: more.public, name: more.name, files: listed })}\n${Object.values(files).join("")}`;
 }
 
 /** Any request of `host` below its own path. */

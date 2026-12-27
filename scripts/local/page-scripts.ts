@@ -32,7 +32,12 @@ return "Deleted " + last.address;`;
 	const again = /\bagain\b/.test(text);
 	const write = `for (const [path, content] of Object.entries(${JSON.stringify(files(again ? "Second edition" : "First edition"))}))
 	await tools.write({ path: "${FOLDER}/" + path, content });`;
-	const args = `path: "${FOLDER}", title: "A trip to the sea"${/\bpublic\b/.test(text) ? ", public: true" : ""}`;
+	const name = /\bas ([\w-]+)/.exec(text)?.[1];
+	const args = [
+		`path: "${FOLDER}", title: "A trip to the sea"`,
+		...(/\bpublic\b/.test(text) ? ["public: true"] : []),
+		...(name === undefined ? [] : [`name: "${name}"`]),
+	].join(", ");
 	return again
 		? `${write}
 const { pages: [last] } = await ${pages}list({});

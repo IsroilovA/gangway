@@ -426,7 +426,7 @@ A mistake here can give someone a shell on your computers. These are requirement
 8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
 9. Everything from outside is checked and bounded: sizes, counts, waiting times.
 10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:** a Pi's invite page, 60 requests a minute from one
-    address, where only a link's secret does anything. So they can learn whether a Pi of some name exists, and not what it is called now. All strangers together can take
+    address, where only a link's secret does anything. So they can learn whether a Pi or a private page of some name exists, and not what it is called now. All strangers together can take
     no more of a Pi's channels than one person, each request for 30 seconds at most. So from one address nobody can keep others from joining, only from several at once, and nobody from
     what they have. With an email of their own they also see the hub's list, which is empty.
     **Guests can't lock the owner out:** a host's limits for all of its people don't hold for its owner.
@@ -462,7 +462,13 @@ one way through the code. The hub keeps a **copy**, so it opens while the Pi is 
 
 **The address**
 
-- `<32 random characters>.example.com`. That is longer than any name's, so it is never anything else's, and says that a page is gone.
+- `<32 random characters>.example.com`, or `report.example.com` with a name an agent gave it. A page's id is this label, so another name moves it: the old link stops.
+- **A name is free or refused** (`core/labels.ts`), and never changed for the agent: it picks another. The hub asks before the upload and again as it writes, so one of two gets it.
+  A new Pi or computer never gets a page's name.
+- **A random address is longer than any name's,** so it stays a page's, and whoever has the link reads that the page is gone. At a name that is free again they are asked to sign in, as at
+  any address that nobody has.
+- **What a browser has from whatever was at a name before opens nothing.** A visit names a person and an admission a browser, and who may open what is there now is asked anew. What
+  scripts stored in that browser stays, as it does where a new Pi gets the name of one that was removed.
 - What a page asks of the hub, a Pi or a private page is refused as from any other address (rule 4). No cookie is set there but those of a private page's visit.
 - Each answer says: no search engine, no guessing of types, not in another site's frame, no copy in a cache without asking again. A service worker is refused: it would go on
   showing a deleted page.
@@ -511,7 +517,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 | Guests by link | A link made at the local address, for one: the guest joins, is the same on a phone and in the hub's app, gets another role as themself, and is out within five seconds of being removed. A stranger with the used link. Without an email: joining at 390 px, coming back, being removed, signing out |
 | Several Pis | From one to the other in two taps at 390 px |
 | On a home screen | Chrome as an installed app at 390 px: in, switching, Back, opening again, signing out, a sign-in that ended, an offline Pi. In Safari's engine once by hand, with a scripted Pi |
-| Published pages | An agent publishes, a stranger reads, it changes behind its link, and is gone after deleting |
+| Published pages | An agent publishes, a stranger reads, it changes behind its link, moves to a name, and is gone after deleting |
 | Computers | The real pi-env: commands, files, a terminal, dev servers, the computer use plugin's driver, either end going away |
 
 **Not proven**

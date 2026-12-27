@@ -73,8 +73,8 @@ export class Pages {
 	}
 
 	add(host: string, { head, bundle }: Upload, now: number): Page {
-		// 128 bits: the address is all that keeps a public page from who wasn't given it.
-		const id = randomBytes(16).toString("hex");
+		// 128 bits: the address is all that keeps a public page without a name from who wasn't given it.
+		const id = head.name ?? randomBytes(16).toString("hex");
 		this.#database.together(() => {
 			this.#database.run(
 				"INSERT INTO pages VALUES (?, ?, ?, ?, ?, 0, ?)",
@@ -90,22 +90,24 @@ export class Pages {
 		return this.byId(id) as Page;
 	}
 
-	/** Puts `upload` in the place of what `host` had published as `id`. `undefined`: that is gone, or never was its own. */
-	replace(id: string, host: string, { head, bundle }: Upload, now: number): Page | undefined {
-		let changed = 0;
+	/** Puts `upload` in the place of the page `id`, which moves if it is given a name. */
+	replace(id: string, { head, bundle }: Upload, now: number): Page {
+		const to = head.name ?? id;
 		this.#database.together(() => {
-			changed = this.#database.run(
-				"UPDATE pages SET title = ?, public = coalesce(?, public), bundle = ?, published_at = ? WHERE id = ? AND host = ?",
+			// First: they hold the page's id.
+			this.#database.run("DELETE FROM page_files WHERE page = ?", id);
+			this.#database.run(
+				"UPDATE pages SET id = ?, title = ?, public = coalesce(?, public), bundle = ?, published_at = ? WHERE id = ?",
+				to,
 				head.title,
 				head.public === undefined ? null : Number(head.public),
 				bundle,
 				now,
 				id,
-				host,
 			);
-			if (changed > 0) this.#fill(id, head);
+			this.#fill(to, head);
 		});
-		return changed > 0 ? this.byId(id) : undefined;
+		return this.byId(to) as Page;
 	}
 
 	/** Whether it was there. */
@@ -119,7 +121,6 @@ export class Pages {
 
 	/** Says what the page's new bundle holds, in the order it was sent. */
 	#fill(page: string, { files }: PageHead): void {
-		this.#database.run("DELETE FROM page_files WHERE page = ?", page);
 		let start = 0;
 		for (const { path, size } of files) {
 			this.#database.run("INSERT INTO page_files VALUES (?, ?, ?, ?)", page, path, start, size);

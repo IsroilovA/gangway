@@ -41,7 +41,7 @@ Then, in any order:
 - A computer:   at the hub, Computers, Add a computer. Paste the command into another terminal: nothing is installed.
                 Then make a new project in Pi, with a folder on that computer.
 
-The agent is a script. It knows "publish a page", "publish a public page", "publish it again", "delete the page",
+The agent is a script. It knows "publish a page", "publish a public page", "publish it again", "publish it again as sea-trip", "delete the page",
 "run: pwd" and "open port 5173".
 
 Ctrl-C stops and removes everything.

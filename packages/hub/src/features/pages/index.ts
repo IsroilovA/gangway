@@ -18,6 +18,7 @@ import {
 import { type Answer, done, json, refusal } from "../../core/answer.ts";
 import type { Database } from "../../core/database.ts";
 import type { Feature } from "../../core/feature.ts";
+import type { Labels } from "../../core/labels.ts";
 import { addressOf } from "../../core/places.ts";
 import { route, uploadRoute } from "../../core/route.ts";
 import type { Settings } from "../../core/settings.ts";
@@ -32,6 +33,7 @@ import { type Refusal, receive } from "./upload.ts";
 type Parts = {
 	readonly settings: Settings;
 	readonly database: Database;
+	readonly labels: Labels;
 	readonly hosts: Hosts;
 	readonly door: Door;
 	/** What is published, or for whom, is something else now. */
@@ -44,7 +46,7 @@ const BYTES_MAX = 2 * 1024 ** 3;
 const PUBLISHES = { times: 60, perMs: 60_000 };
 const Access = object({ public: one(true, false) });
 
-export function createPages({ settings, database, hosts, door, onChanged }: Parts): Feature {
+export function createPages({ settings, database, labels, hosts, door, onChanged }: Parts): Feature {
 	const pages = new Pages(database);
 	const bundles = new Bundles(join(settings.dataFolder, "pages"));
 	const site = new PageSite({ settings, pages, bundles, door });
@@ -70,6 +72,14 @@ export function createPages({ settings, database, hosts, door, onChanged }: Part
 		return page?.host === host ? page : undefined;
 	};
 
+	/** Why `host` can't publish this now. `id`: the page it replaces. */
+	const refusalOf = (host: string, id: string | undefined, { name }: PageHead): Refusal | undefined => {
+		if (hosts.byId(host) === undefined || (id !== undefined && ofHost(id, host) === undefined))
+			return { status: 404, why: "not_found" };
+		const isTaken = name !== undefined && name !== id && !labels.isFree(name);
+		return isTaken ? { status: 409, why: "name_taken" } : undefined;
+	};
+
 	const noRoom = (head: PageHead, isNew: boolean): Refusal | undefined => {
 		const kept = pages.all();
 		if (isNew && kept.length + arriving.size >= PAGES_MAX) return { status: 507, why: "too_many_pages" };
@@ -82,8 +92,7 @@ export function createPages({ settings, database, hosts, door, onChanged }: Part
 	const publish = async (host: string, id: string | undefined, source: Readable): Promise<Answer> => {
 		let mine: { readonly bytes: number } | undefined;
 		const judge = (head: PageHead): Refusal | undefined => {
-			if (id !== undefined && ofHost(id, host) === undefined) return { status: 404, why: "not_found" };
-			const refused = noRoom(head, id === undefined);
+			const refused = refusalOf(host, id, head) ?? noRoom(head, id === undefined);
 			if (refused !== undefined) return refused;
 			mine = { bytes: pageBytes(head) };
 			arriving.add(mine);
@@ -96,19 +105,19 @@ export function createPages({ settings, database, hosts, door, onChanged }: Part
 			);
 			if (received.kind === "cut") return refusal(408, "cut");
 			if (received.kind === "refused") return refusal(received.status, received.why);
+			// As it is now: while this was on its way, the page may have been deleted, the host removed, or the name given away.
+			const refused = refusalOf(host, id, received.head);
+			if (refused !== undefined) {
+				bundles.remove(bundle);
+				return refusal(refused.status, refused.why);
+			}
 			const upload = { head: received.head, bundle };
-			// As it is now: the owner may have deleted it, or removed the host, while this was on its way.
-			const before = id === undefined ? undefined : ofHost(id, host)?.bundle;
+			const before = id === undefined ? undefined : pages.byId(id);
 			const page =
-				hosts.byId(host) === undefined
-					? undefined
-					: id === undefined
-						? pages.add(host, upload, Date.now())
-						: pages.replace(id, host, upload, Date.now());
-			const old = page === undefined ? bundle : before;
-			if (old !== undefined) bundles.remove(old);
+				before === undefined ? pages.add(host, upload, Date.now()) : pages.replace(before.id, upload, Date.now());
+			if (before !== undefined) bundles.remove(before.bundle);
 			changed();
-			return page === undefined ? refusal(404, "not_found") : json(told(page), id === undefined ? 201 : 200);
+			return json(told(page), before === undefined ? 201 : 200);
 		} finally {
 			if (mine !== undefined) arriving.delete(mine);
 		}

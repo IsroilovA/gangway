@@ -53,7 +53,14 @@ export const PageTools = gangwayPlugin.remote("page-tools", {
 	methods: {
 		/** `path`: a full one, on a machine the session's agents work on. */
 		publish: method(
-			obj({ machine: MachineId, path: str(), title: str(), public: opt(bool()), page: opt(str()) }),
+			obj({
+				machine: MachineId,
+				path: str(),
+				title: str(),
+				public: opt(bool()),
+				page: opt(str()),
+				name: opt(str()),
+			}),
 			Publication,
 		),
 		list: method(obj({}), obj({ pages: arr(PublishedPage) })),

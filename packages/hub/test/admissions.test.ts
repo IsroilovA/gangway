@@ -164,6 +164,48 @@ describe("rule 10: a link in a browser that isn't signed in", () => {
 	});
 });
 
+describe("rule 10: a cookie from what was at the address before", () => {
+	const connectLab = async (...whos: Who[]) => {
+		const lab = await connectHost(hub, owner, "Lab");
+		await lab.connect();
+		await lab.report(whos);
+		return lab;
+	};
+	const remove = (path: string) => owner.ask(url(path), { method: "DELETE" });
+	const BOB: Who = { by: "email", id: "bob@example.com" };
+
+	it("opens no page where a Pi was, and no Pi where a page was", async () => {
+		const before = await connectLab();
+		const bob = new Browser(hub.port);
+		await signInAt(hub, bob, "one", "bob");
+		const alone = new Browser(hub.port);
+		const { url: choice } = await alone.load(hub.at("lab") + LINK);
+		const { principal } = await answered(alone.load(url(aloneAt(new URL(choice).search))), INVITE, before);
+		if (principal.kind !== "joining") throw new Error(principal.kind);
+		await before.report([BOB, principal.who]);
+		await visit(hub, bob, before, "lab");
+		for (const browser of [bob, alone]) await answered(browser.ask(`${hub.at("lab")}/x`), "/x", before);
+		await visit(hub, owner, before, "lab");
+		await remove(`/api/hosts/${before.id}`);
+
+		await publish(hub, mac, { name: "lab", files: { "index.html": "for me alone", x: "x" } });
+		for (const browser of [bob, alone]) {
+			expect(jar(browser, "lab").size).toBeGreaterThan(0);
+			for (const path of ["/", "/x", INVITE]) expect(await status(browser, path, "lab"), path).toBe(401);
+			expect((await browser.load(hub.at("lab"))).body).not.toContain("for me alone");
+		}
+		expect((await owner.ask(hub.at("lab"))).body).toBe("for me alone");
+		await remove("/api/pages/lab");
+
+		const after = await connectLab();
+		for (const browser of [bob, alone]) expect(await status(browser, "/x", "lab")).toBe(401);
+		expect(after.heard.filter(({ type }) => type === "connection_open")).toEqual([]);
+		const open = await answered(owner.ask(`${hub.at("lab")}/x`), "/x", after);
+		expect(open.principal).toEqual({ kind: "owner" });
+		await remove(`/api/hosts/${after.id}`);
+	});
+});
+
 describe("rule 10: a guest without an email", () => {
 	it("is in at that one Pi, as whom it named, and has nothing of the hub's", async () => {
 		const { browser, who } = await admitted();

@@ -24,6 +24,8 @@ import {
 } from "@earendil-works/pi-roam/v1/server/environments";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import {
+	LABEL_MAX,
+	Label,
 	PAGES_MAX,
 	PageHead,
 	PageId,
@@ -60,6 +62,10 @@ export function servePages(host: FacetHost<PiRoamPrincipal>): void {
 			return {
 				publish: async ({ machine, path, page, ...said }, ctx) => {
 					if (page !== undefined && !PageId(page)) throw noSuchPage();
+					if (said.name !== undefined && !Label(said.name))
+						throw cannot(
+							`a name is lowercase letters, digits and single dashes inside, at most ${LABEL_MAX} characters`,
+						);
 					const { hub: at, host: id, secret } = await hub(ctx);
 					checkMachine(machine, agents, await machineAnswer(things, session, machine, agents, ctx));
 					const reached = await reachMachine(things, keep.value, session, machine, ctx);
@@ -134,6 +140,8 @@ function taken<T>(answer: HubAnswer<T>): T {
 			throw cannot("the hub doesn't know this Pi any more. Its owner connects it anew in Settings, under Gangway");
 		case 404:
 			throw noSuchPage();
+		case 409:
+			throw cannot("the name is taken or reserved: pick another");
 		case 429:
 			throw cannot("that was too often. Wait a minute");
 		case 507:

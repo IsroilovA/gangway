@@ -410,6 +410,15 @@ describe("a page an agent publishes", () => {
 		await stranger.getByText("Second edition").waitFor();
 	});
 
+	it("moves to a name it is given: the old link stops", async () => {
+		address = stack.hub.replace("hub.", "sea-trip.");
+		expect(await ask("publish it again as sea-trip")).toContain(address);
+		await stranger.reload();
+		await isGone();
+		await stranger.goto(address);
+		await stranger.getByText("Second edition").waitFor();
+	});
+
 	it("is seen to be public at the hub, made private there at once, and then the owner's alone", async () => {
 		await list.goto(stack.hub);
 		await list.getByRole("link", { name: "Pages", exact: true }).click();
@@ -434,7 +443,8 @@ describe("a page an agent publishes", () => {
 	it("is gone once it is deleted: by the agent, or at the hub", async () => {
 		await ask("delete the page");
 		await stranger.reload();
-		await isGone();
+		// Nobody has that name now, which a stranger isn't told.
+		await stranger.locator("input[name=login]").waitFor();
 		await list.getByText("No pages yet").waitFor();
 
 		const said = await ask("publish a public page");

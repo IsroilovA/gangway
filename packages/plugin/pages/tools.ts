@@ -70,6 +70,15 @@ export function pageTools(host: FacetHost<PiRoamPrincipal>, self: FacetSelf): vo
 								"Left out: a new page is private, and one you replace stays as it is.",
 						),
 					),
+					name: opt(
+						described(
+							str(),
+							"The first part of its address, such as `report`: lowercase letters, digits and single dashes inside, at " +
+								"most 30 characters. Only when the person gave or asked for one, or the page is meant to be shared. Given " +
+								"with `page`, that moves there and its old link stops. A name can be guessed: leave it out when only " +
+								"people with the link should find a public page. Left out: a random address, or the one `page` has.",
+						),
+					),
 					page: opt(described(str(), `The page to replace. ${PAGE} Left out: a new page with a new link.`)),
 				}),
 				structuredOutputSchema: Publication,

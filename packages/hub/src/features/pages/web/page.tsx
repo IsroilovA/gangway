@@ -96,7 +96,7 @@ export function Page() {
 					}}
 					title={`Delete ${deleting.title}?`}
 				>
-					<p>Its link stops working for good. The files on the Pi stay.</p>
+					<p>Its link stops working. The files on the Pi stay.</p>
 				</Dialog>
 			)}
 		</>

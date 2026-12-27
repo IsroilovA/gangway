@@ -50,6 +50,8 @@ If the Pi is signed in to Radius with remote access on, its links lead to Radius
 Ask an agent to publish a report, a small site or any folder with an `index.html`. You get a link that works while the Pi is off too.
 
 - **Only you can open it.** Ask for a public page, and anyone with the link can.
+- **Its link can't be guessed,** unless you ask for a name: with the name `report` it is at `report.example.com`. Ask for another name later and the page moves there. The old link
+  then stops.
 - **Pages** at your hub lists them all. There you make one public or private, or delete it. A page stays when you remove its Pi.
 - **Agents can list and delete all pages of their Pi.** If guests may write to an agent, switch that off for it: **Settings → Agent tools → Published pages**.
 

@@ -50,6 +50,8 @@ export const PageHead = object({
 	title: text({ min: 1, max: TITLE_MAX, pattern: /^[^\p{C}]*[^\p{C}\s][^\p{C}]*$/u }),
 	/** Whether anyone with the link may read it. Left out: as it was, and a new one is private. */
 	public: optional(one(true, false)),
+	/** The label its address gets. Left out: as it was, and a new one's is random. */
+	name: optional(Label),
 	files: list(object({ path: isPagePath, size: whole({ min: 0, max: PAGE_FILE_MAX }) }), { max: PAGE_FILES_MAX }),
 });
 export type PageHead = Checked<typeof PageHead>;

@@ -113,6 +113,20 @@ describe("an agent", () => {
 		expect((await answer("list")).pages).toEqual([]);
 	});
 
+	it("gives a page a name, moves it to another, and is told which can't be had", async () => {
+		lay({ "index.html": "x" });
+		const { published } = await publish({ name: "report", public: true });
+		expect(published).toMatchObject({ page: "report", address: hub.at("report") });
+		const refusal = (name: string) => call("publish", { path: folder, title: "x", name });
+		for (const name of ["Report", "a--b", "", "x".repeat(31)])
+			expect(await refusal(name), name).toContain("at most 30 characters");
+		for (const name of ["report", "www"]) expect(await refusal(name), name).toContain("taken or reserved");
+		const moved = await publish({ page: "report", name: "report-may" });
+		expect(moved.published).toMatchObject({ page: "report-may", address: hub.at("report-may"), public: true });
+		expect((await answer("list")).pages).toEqual([moved.published]);
+		await answer("delete", { page: "report-may" });
+	});
+
 	it("publishes privately unless it says otherwise, and one HTML file as a page", async () => {
 		lay({ "report.html": "alone", "other.txt": "beside it" });
 		const { published } = await answer("publish", { path: join(folder, "report.html"), title: "One" });

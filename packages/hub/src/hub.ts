@@ -102,7 +102,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		{ site: visits.site },
 		createForwards({ settings, hosts, relay, door }),
 		machines.feature,
-		createPages({ settings, database, hosts, door, onChanged: () => changes.look() }),
+		createPages({ settings, database, labels, hosts, door, onChanged: () => changes.look() }),
 		createHome(visits.openTo),
 		createApp(settings),
 	];

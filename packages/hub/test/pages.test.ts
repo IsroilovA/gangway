@@ -21,7 +21,16 @@ import { freePort } from "../../../scripts/local/free-port.ts";
 import { type LocalProvider, startProvider } from "../../../scripts/local/provider.ts";
 import { receive } from "../src/features/pages/upload.ts";
 import { Browser } from "./support/browser.ts";
-import { connectHost, ownerBrowser, post, providerEnv, signInAt, type TestHub, testHub } from "./support/hub.ts";
+import {
+	addComputer,
+	connectHost,
+	ownerBrowser,
+	post,
+	providerEnv,
+	signInAt,
+	type TestHub,
+	testHub,
+} from "./support/hub.ts";
 import { eventually, type ScriptedHost } from "./support/scripted-host.ts";
 import { asHost, publish, sendPage, uploadOf } from "./support/upload.ts";
 
@@ -218,19 +227,118 @@ it("no page's address names the owner's Pis or signs them out, as a Pi's does", 
 	}
 });
 
-describe("rule 6: what is taken back is gone at once", () => {
-	/** A download that is under way and far from its end. */
-	const reading = async (browser: Browser, address: string) => {
-		const answer = await browser.open(`${address}/large.bin`);
-		answer.pause();
-		return new Promise<boolean>((resolve) => {
-			answer.on("close", () => resolve(!answer.complete));
-			answer.on("error", () => {});
-			// Reads on only later: the hub can't have sent it all by then.
-			setTimeout(() => answer.resume(), 200);
-		});
+/** A download that is under way and far from its end. */
+const reading = async (browser: Browser, address: string) => {
+	const answer = await browser.open(`${address}/large.bin`);
+	answer.pause();
+	return new Promise<boolean>((resolve) => {
+		answer.on("close", () => resolve(!answer.complete));
+		answer.on("error", () => {});
+		// Reads on only later: the hub can't have sent it all by then.
+		setTimeout(() => answer.resume(), 200);
+	});
+};
+const large = { "index.html": "x", "large.bin": "x".repeat(20 * 1024 * 1024) };
+
+describe("a page's name", () => {
+	/** One of their own: each may publish only so often. */
+	let press: ScriptedHost;
+	beforeAll(async () => {
+		press = await connectHost(hub, owner, "Press");
+	});
+	const named = async (name: unknown, page?: string) => {
+		const { status, body } = await sendPage(hub, press, uploadOf({ name }), page);
+		return [status, JSON.parse(body).error];
 	};
-	const files = { "index.html": "x", "large.bin": "x".repeat(20 * 1024 * 1024) };
+	const TAKEN = [409, "name_taken"];
+	const removeHost = (id: string) => owner.ask(url(`/api/hosts/${id}`), { method: "DELETE" });
+
+	it("is its address, and no new host's", async () => {
+		const page = await publish(hub, press, { name: "report", public: true });
+		expect(page).toMatchObject({ page: "report", address: hub.at("report") });
+		expect((await stranger.ask(page.address)).body).toBe("<h1>hello</h1>");
+		const pi = await connectHost(hub, owner, "Report");
+		const pis = JSON.parse((await owner.ask(url("/api/pis"))).body);
+		expect(pis.find(({ id }: { id: string }) => id === pi.id).address).toBe(hub.at("report-2"));
+		expect(await named("report-2")).toEqual(TAKEN);
+		await removeHost(pi.id);
+		await removeAtHub("report");
+	});
+
+	it("is refused when it doesn't fit, is reserved, or a Pi, a computer or another page has it", async () => {
+		const kept = bundles();
+		for (const name of ["", "Report", "a b", "a--b", "-a", "a-", "a.b", "é", "x".repeat(31), "fwd--mac--a", 1])
+			expect(await named(name), String(name)).toEqual([400, "bad_request"]);
+		const computer = await addComputer(hub, owner, "Attic");
+		const page = await publish(hub, vps, { name: "x".repeat(30) });
+		for (const name of ["hub", "www", "api", "mac", "vps", "attic", page.page])
+			expect(await named(name), name).toEqual(TAKEN);
+		await removeAtHub(page.page);
+		await removeHost(computer.id);
+		expect(bundles()).toEqual(kept);
+	});
+
+	it("given to a page that is there, moves it: the old link stops at once, and the old name is free", async () => {
+		const random = await publish(hub, press, { public: true, files: large });
+		const cut = reading(stranger, random.address);
+		await stranger.ask(random.address);
+		const first = await publish(hub, press, { page: random.page, name: "first" });
+		expect(await cut).toBe(true);
+		expect(first).toMatchObject({ page: "first", address: hub.at("first"), public: true });
+		expect((await stranger.load(random.address)).body).toContain("No page here");
+
+		expect(await named("mac", "first")).toEqual(TAKEN);
+		const second = await publish(hub, press, { page: "first", name: "second", public: false });
+		// What isn't there is answered as what isn't theirs.
+		for (const address of [first.address, second.address]) {
+			expect((await stranger.ask(address)).status).toBe(401);
+			expect((await stranger.load(address)).url).toContain("/interaction/");
+		}
+		expect((await owner.load(first.address)).body).toContain("Nothing here");
+		expect((await owner.load(second.address)).body).toBe("<h1>hello</h1>");
+		expect((await sendPage(hub, press, uploadOf({}), "first")).status).toBe(404);
+
+		for (const same of [{}, { name: "second" }])
+			expect(await publish(hub, press, { page: "second", ...same })).toMatchObject({
+				page: "second",
+				public: false,
+			});
+		expect(await publish(hub, press, { name: "first" })).toMatchObject({ page: "first" });
+		expect((await listed(press)).toSorted()).toEqual(["first", "second"]);
+		await removeAtHub("first");
+		await removeAtHub("second");
+		expect(bundles()).toEqual([]);
+	});
+
+	it("goes to one of two who send for it at once, and to no page if a Pi got it meanwhile", async () => {
+		const sending = () => {
+			const sent = new Browser(hub.port).start(url(pagesPath(press.id)), {
+				method: "POST",
+				headers: { authorization: `Bearer ${press.secret}` },
+			});
+			const status = new Promise((resolve) => sent.on("response", ({ statusCode }) => resolve(statusCode)));
+			const upload = uploadOf({ name: "wanted" });
+			sent.write(upload.slice(0, -1));
+			return { status, end: () => sent.end(upload.slice(-1)) };
+		};
+		const both = [sending(), sending()];
+		await eventually(() => bundles().length === 2);
+		for (const { end } of both) end();
+		expect((await Promise.all(both.map(({ status }) => status))).toSorted()).toEqual([201, 409]);
+		await removeAtHub("wanted");
+
+		const late = sending();
+		await eventually(() => bundles().length === 1);
+		const pi = await connectHost(hub, owner, "Wanted");
+		late.end();
+		expect(await late.status).toBe(409);
+		expect(bundles()).toEqual([]);
+		await removeHost(pi.id);
+	});
+});
+
+describe("rule 6: what is taken back is gone at once", () => {
+	const files = large;
 
 	it("a page made private: for who has the link, and who is reading", async () => {
 		const page = await publish(hub, mac, { public: true, files });
