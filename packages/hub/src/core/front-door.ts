@@ -31,6 +31,8 @@ export type Identify = {
 	readonly person: (
 		headers: IncomingHttpHeaders,
 	) => Promise<{ readonly person: Person; readonly cookies: readonly string[] } | undefined>;
+	/** Whether this browser came with a sign-in that is over: ended, run out, or just replaced by another. */
+	readonly isOver: (headers: IncomingHttpHeaders) => Promise<boolean>;
 	/** The host whose secret this is. */
 	readonly host: (secret: string) => Caller["host"];
 };
@@ -43,6 +45,9 @@ type Parts = {
 	readonly identify: Identify;
 	readonly log: Log;
 };
+
+/** All that the hub's pages keep in a browser, but no cookie: service workers with their subscriptions, and what was open. */
+const CLEARS = ["clear-site-data", '"storage"'] as const;
 
 const NO_ONE = { person: undefined, cookies: [] } as const;
 
@@ -114,10 +119,20 @@ export function createFrontDoor({ settings, features, siteAt, identify, log }: P
 		return withCookies(answer, cookies);
 	};
 
+	/**
+	 * With a sign-in that is over, the next page takes along what was kept for that person: whoever has this browser next
+	 * gets nobody's notifications. Here and for all ways a sign-in ends, since most of them end it elsewhere.
+	 */
+	const answerPage = async (request: IncomingMessage): Promise<Answer> => {
+		const answer = await answerHub(request);
+		if (!isPageLoad(request) || !(await identify.isOver(request.headers))) return answer;
+		return { ...answer, headers: [...answer.headers, CLEARS] };
+	};
+
 	const answerAnywhere = async (place: Place | undefined, request: IncomingMessage, response: ServerResponse) => {
 		if (!isUrl(request.url)) return write(response, refusal(400, "bad_request"), settings);
 		if (place?.kind === "site") return siteAt(place.label).request(place.label, request, response);
-		const answer = place?.kind === "hub" ? await answerHub(request) : refusal(404, "not_found");
+		const answer = place?.kind === "hub" ? await answerPage(request) : refusal(404, "not_found");
 		write(response, answer, settings);
 	};
 

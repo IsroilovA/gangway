@@ -30,6 +30,7 @@ let provider: LocalProvider;
 let owner: Browser;
 let mac: ScriptedHost;
 let vps: ScriptedHost;
+let attic: ScriptedHost;
 let app: Page;
 const HUB = () => hub.settings.hub;
 const MAC = () => hub.at("mac");
@@ -213,6 +214,7 @@ beforeAll(async () => {
 	};
 	mac = await connected("Mac");
 	vps = await connected("VPS");
+	attic = await connected("Attic");
 	app = await newApp();
 	devTools = await app.context().newCDPSession(app);
 	devTools.on("ServiceWorker.workerRegistrationUpdated", ({ registrations }) => {
@@ -244,6 +246,15 @@ describe("the switch in a Pi's own settings", () => {
 		});
 		expect(await app.evaluate("asked")).toEqual([]);
 		expect(await on()).toEqual([]);
+	});
+
+	it("asks nobody for a page that asks by itself", async () => {
+		await open(`${MAC()}/?asks`);
+		await shows(`${MAC()}/?asks`);
+		await expect.poll(() => heard()).toContainEqual({ version: 1, kind: "refused", ask: 100, why: "failed" });
+		expect(await app.evaluate("asked")).toEqual([]);
+		await open(MAC());
+		await shows(`${MAC()}/`);
 	});
 
 	it("asks for the app within the press, and says when the person didn't answer", async () => {
@@ -404,6 +415,21 @@ describe("what a page may ask", () => {
 });
 
 describe("a Pi at the hub", () => {
+	it("is asked about once for all who want to know at that time", async () => {
+		let asked = 0;
+		app.on("request", (request) => {
+			if (request.url() === `${HUB()}/api/pis`) asked++;
+		});
+		const { length } = await heard();
+		await pi().evaluate(() => {
+			for (let count = 0; count < 50; count++)
+				(window as unknown as { ask: (said: object) => void }).ask({ kind: "hello" });
+		});
+		await expect.poll(async () => (await heard()).length).toBe(length + 50);
+		expect(asked).toBeLessThan(5);
+		app.removeAllListeners("request");
+	});
+
 	it("that has a new name is called so at its page's next hello", async () => {
 		const renamed = await owner.ask(`${HUB()}/api/hosts/${mac.id}`, {
 			...post({ name: "Laptop" }),
@@ -413,26 +439,52 @@ describe("a Pi at the hub", () => {
 		expect(await hello()).toMatchObject({ name: "Laptop" });
 	});
 
-	it("that was removed notifies no more once the app is open, also where it was open last", async () => {
-		await deliver(mac, HUB() + appAt(MAC()));
-		expect(await on()).toEqual(foldersOf(mac, vps));
-		await owner.ask(`${HUB()}/api/hosts/${mac.id}`, { method: "DELETE" });
-		await app.goto(`${HUB()}/app`);
-		await app.waitForURL(`${HUB()}/`);
+	it("that was removed while the app was closed notifies no more once that is open", async () => {
+		await open(hub.at("attic"));
+		await shows(`${hub.at("attic")}/`);
+		await press("on");
+		expect(await on()).toEqual(foldersOf(mac, vps, attic));
+		await app.goto("about:blank");
+		await owner.ask(`${HUB()}/api/hosts/${attic.id}`, { method: "DELETE" });
+		await open(MAC());
+		await shows(`${MAC()}/`);
+		await expect.poll(() => on()).toEqual(foldersOf(mac, vps));
+	});
+
+	it("that is removed in the list notifies no more at once, nor is turned on in a window that still shows it", async () => {
+		const list = await app.context().newPage();
+		await list.goto(HUB());
+		await list.getByRole("button", { name: "More for Laptop" }).click();
+		await list.getByRole("button", { name: "Remove" }).click();
+		await list.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+		await expect.poll(() => on()).toEqual(foldersOf(vps));
+		await list.close();
+		expect(await press("on")).toMatchObject({ kind: "refused", why: "failed" });
 		expect(await on()).toEqual(foldersOf(vps));
+	});
+
+	it("isn't turned on while the hub can't say whether it is still theirs", async () => {
+		await open(VPS());
+		await shows(`${VPS()}/`);
+		await press("off");
+		await app.route(`${HUB()}/api/pis`, (route) => route.abort());
+		expect(await press("on")).toMatchObject({ kind: "refused", why: "failed" });
+		await app.unroute(`${HUB()}/api/pis`);
+		expect(await press("on")).toMatchObject({ kind: "turnedOn" });
 	});
 });
 
 describe("signing out", () => {
 	it("ends all of them, and a link to the sign-in page none", async () => {
-		// It asks the hub whether they are signed out.
-		await Promise.all([app.waitForResponse(`${HUB()}/api/me`), app.goto(`${HUB()}/sign-in`)]);
+		await app.goto(`${HUB()}/sign-in`);
+		await app.getByRole("heading", { name: "Sign in" }).waitFor();
 		expect(await on()).toEqual(foldersOf(vps));
 		await app.goto(HUB());
 		await app.getByRole("button", { name: "owner@example.com" }).click();
 		await app.getByRole("button", { name: "Sign out", exact: true }).click();
 		await app.waitForURL(`${HUB()}/sign-in`);
-		await expect.poll(() => on()).toEqual([]);
+		expect(await on()).toEqual([]);
+		expect(await app.evaluate(() => localStorage.length)).toBe(0);
 	});
 
 	it("elsewhere ends them too, once this browser hears of it", async () => {
@@ -444,7 +496,17 @@ describe("signing out", () => {
 		await app.context().request.post(`${HUB()}/api/sign-out`, { headers: { origin: HUB() } });
 		await app.goto(`${HUB()}/app`);
 		await app.waitForURL(/\/sign-in\?/);
-		await expect.poll(() => on()).toEqual([]);
+		expect(await on()).toEqual([]);
+	});
+
+	it("leaves nothing to turn on in a window that is still open", async () => {
+		await app.goto(await makeOwnerLink(hub.settings));
+		await open(VPS());
+		await shows(`${VPS()}/`);
+		await app.context().request.post(`${HUB()}/api/sign-out`, { headers: { origin: HUB() } });
+		await pi().locator("#on").click();
+		await app.waitForURL(/\/sign-in\?/);
+		expect(await on()).toEqual([]);
 	});
 });
 
@@ -462,6 +524,15 @@ it("works for a guest with an email, at the Pis they have", async () => {
 	await vps.report([]);
 	await guest.goto(`${HUB()}/app`);
 	await guest.waitForURL(`${HUB()}/`);
+	await expect.poll(() => on(guest)).toEqual([]);
+
+	// Someone else signs in without their signing out.
+	await vps.report(["guest@example.com"]);
+	await guest.goto(HUB() + appAt(VPS()));
+	await shows(`${VPS()}/`, guest);
+	await press("on", guest);
+	expect(await on(guest)).toEqual(foldersOf(vps));
+	await guest.goto(await makeOwnerLink(hub.settings));
 	expect(await on(guest)).toEqual([]);
 	await guest.context().close();
 });

@@ -2,7 +2,6 @@
 // `straightOn` in `../index.ts`.
 
 import { useState } from "react";
-import { SIGN_IN_PATH } from "../../../core/contract.ts";
 import { ask, wordsFor } from "../../../core/web/ask.ts";
 import { Logo } from "../../../core/web/logo.tsx";
 import { useAsked } from "../../../core/web/use-asked.ts";
@@ -20,7 +19,7 @@ const REFUSED: Readonly<Record<Refused, string>> = {
 
 const isRefused = (word: string): word is Refused => Object.hasOwn(REFUSED, word);
 
-export const path = SIGN_IN_PATH;
+export const path = "/sign-in";
 
 export function Page() {
 	const query = new URLSearchParams(location.search);

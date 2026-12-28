@@ -32,7 +32,8 @@ Pis, and opens where you left it.
 
 **For notifications,** install the plugin [Pager](https://github.com/IsroilovA/pi-roam-pager) on each Pi. In the app, open your settings in that Pi (your name at the top),
 **Notifications**, and turn on **Notifications on this device**. They start with the Pi's name, and a tap opens that Pi in the app. This works in Chrome on a computer. Phones
-are untested, iPhones above all: they need iOS 18.4. Signing out at the hub turns them off in that browser.
+are untested, iPhones above all: they need iOS 18.4. Signing out at the hub turns them off in that browser, and you turn them on again
+once you are back.
 
 ## Let others in
 

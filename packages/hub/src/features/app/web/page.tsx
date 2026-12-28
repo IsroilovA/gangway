@@ -17,9 +17,6 @@ import { paint } from "./screen.ts";
 
 export const path = APP_PATH;
 
-/** Whoever has this browser next gets nobody's notifications. */
-export const signedOut = () => keepOnly([]);
-
 /** What Pi's page uses, for whichever Pi the frame shows: without the `*`, only the first would have it. */
 const ALLOWED = ["clipboard-read", "clipboard-write", "microphone", "fullscreen"].map((name) => `${name} *`).join("; ");
 
@@ -48,11 +45,11 @@ function Framed({ pis: all }: { readonly pis: readonly OpenPi[] }) {
 		const pis = new Pis(all);
 		const before = last();
 		const url = shownAt(location.search) ?? before?.url;
-		const kept = keepOnly(all);
 		// Nothing was open yet, or it isn't theirs any more.
-		if (url === undefined || pis.at(url) === undefined) return void kept.finally(() => location.replace("/"));
+		if (url === undefined || pis.at(url) === undefined) return location.replace("/");
 		// From now on, coming back here is coming back to where they were.
 		history.replaceState(null, "", APP_PATH);
+		void keepOnly(all);
 		const start = { url, appearance: before?.appearance };
 		keepLast(start);
 		const { listener, show, stop } = follow(shown, start);

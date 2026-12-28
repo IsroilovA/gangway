@@ -212,7 +212,7 @@ describe("rule 4: a WebSocket for people", () => {
 				request: () => {},
 				upgrade: (_label, { refuse }) => refuse(418),
 			}),
-			identify: { person: async () => undefined, host: () => undefined },
+			identify: { person: async () => undefined, isOver: async () => false, host: () => undefined },
 			log: { info: () => {}, failed: () => {} },
 		});
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

@@ -312,6 +312,14 @@ describe("the hub on a phone's home screen", () => {
 		await expect.poll(last).toBe(`${PI()}/w/meant`);
 	});
 
+	/** Whoever signs in begins with the list: nothing tells them where someone was before. */
+	const signInAgain = async () => {
+		await signIn(app);
+		await app.waitForURL(`${stack.hub}/`);
+		await app.getByRole("link", { name: /Test Pi/ }).tap();
+		await shows(PI());
+	};
+
 	it("leads to the hub's own page on top, and signs out there", async () => {
 		await app.goto(`${stack.hub}/app?${new URLSearchParams({ show: PI() })}`);
 		await shows(PI());
@@ -322,19 +330,17 @@ describe("the hub on a phone's home screen", () => {
 		await app.getByRole("button", { name: "Sign out", exact: true }).tap();
 		await app.waitForURL(`${stack.hub}/sign-in`);
 		await app.goto(`${stack.hub}/app`);
-		await signIn(app);
-		await shows(PI());
+		await signInAgain();
 	});
 
-	it("asks on top to sign in when that ended elsewhere, and then shows the same Pi", async () => {
+	it("asks on top to sign in when that ended elsewhere", async () => {
 		const elsewhere = await app.context().newPage();
 		await elsewhere.goto(stack.hub);
 		await elsewhere.evaluate(() => fetch("/api/sign-out", { method: "POST" }));
 		await elsewhere.close();
 		await app.waitForURL(`${stack.hub}/sign-in?next=%2Fapp`);
 		expect(app.frames().length).toBe(1);
-		await signIn(app);
-		await shows(PI());
+		await signInAgain();
 	});
 
 	it("shows inside why a Pi doesn't open, with a way to the others, and the Pi once it is back", async () => {

@@ -20,7 +20,7 @@ export const notifies =
 				return;
 			}
 			case "turnOn":
-				return say(answer(asked.ask, await turnOn(pi, asked.key)));
+				return say(answer(asked.ask, await turnOn(pis, pi, asked.key)));
 			case "turnOff":
 				await unsubscribe(pi);
 				return say(answer(asked.ask, { kind: "turnedOff" }));
@@ -30,11 +30,16 @@ export const notifies =
 	};
 
 /** Asks the person before anything else: the press in the frame counts out here for a moment only. */
-async function turnOn(pi: OpenPi, key: string): Promise<Outcome> {
+async function turnOn(pis: Pis, { address }: OpenPi, key: string): Promise<Outcome> {
 	try {
 		const { permission } = Notification;
+		// Not all browsers insist on a press, and a page could have the person asked at any time.
+		if (permission === "default" && !navigator.userActivation.isActive) return { kind: "refused", why: "failed" };
 		const said = permission === "granted" ? permission : await Notification.requestPermission();
 		if (said !== "granted") return { kind: "refused", why: said === "denied" ? "denied" : "dismissed" };
+		// This window may be older than a sign-out in another, or than the Pi's removal.
+		const pi = (await pis.again()) ? pis.at(address) : undefined;
+		if (pi === undefined) return { kind: "refused", why: "failed" };
 		return { kind: "turnedOn", address: await subscribe(pi, key) };
 	} catch {
 		return { kind: "refused", why: "failed" };

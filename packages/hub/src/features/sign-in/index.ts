@@ -5,7 +5,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { object, optional, text } from "@gangway/protocol";
 import type { Person } from "../../core/access.ts";
 import { type Answer, done, json, redirect, refusal, withCookies } from "../../core/answer.ts";
-import { SIGN_IN_PATH, signInPage } from "../../core/contract.ts";
+import { signInPage } from "../../core/contract.ts";
 import { cookie, cookieIn, KEPT_SECONDS } from "../../core/cookies.ts";
 import type { Database } from "../../core/database.ts";
 import type { Feature } from "../../core/feature.ts";
@@ -24,6 +24,7 @@ import { Providers } from "./providers.ts";
 export type SignIn = {
 	readonly feature: Feature;
 	readonly person: Identify["person"];
+	readonly isOver: Identify["isOver"];
 	/** Who is signed in as `session` now: nobody once that sign-in ended. Only asks. */
 	readonly standing: (session: string) => Person | undefined;
 	/** When the oldest sign-in of `email` that still stands began. */
@@ -132,13 +133,17 @@ export function createSignIn({ settings, database, log, isGuest, onChanged }: Pa
 		return redirect(answer.headers.get("location") ?? refusedPage("failed"), cookies);
 	};
 
+	/** The sign-in a browser's cookie names, while it stands. */
+	const signedIn = ({ cookie }: IncomingHttpHeaders) =>
+		cookie === undefined
+			? null
+			: auth.api.getSession({ headers: new Headers({ cookie }), query: { disableCookieCache: true } });
+
 	return {
+		isOver: async (headers) =>
+			cookieIn(headers.cookie, SESSION_COOKIE) !== undefined && (await signedIn(headers)) === null,
 		person: async (headers) => {
-			if (headers.cookie === undefined) return undefined;
-			const found = await auth.api.getSession({
-				headers: new Headers({ cookie: headers.cookie }),
-				query: { disableCookieCache: true },
-			});
+			const found = await signedIn(headers);
 			if (found === null) return undefined;
 			// Better Auth's own would end after 30 days, also for someone who is at their Pis every day.
 			const value = cookieIn(headers.cookie, SESSION_COOKIE) ?? "";
@@ -156,7 +161,7 @@ export function createSignIn({ settings, database, log, isGuest, onChanged }: Pa
 			onChanged();
 		},
 		feature: {
-			pages: [{ path: SIGN_IN_PATH, access: "public", skip: { limit: TRIES, to: straightOn } }],
+			pages: [{ path: "/sign-in", access: "public", skip: { limit: TRIES, to: straightOn } }],
 			start: () => migrate(auth),
 			tidy: (now) => {
 				const ranOut = accounts.forget(now);

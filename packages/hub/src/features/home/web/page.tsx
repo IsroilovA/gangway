@@ -6,6 +6,7 @@ import type { Me } from "../../../core/access.ts";
 import { wordsFor } from "../../../core/web/ask.ts";
 import { useAsked } from "../../../core/web/use-asked.ts";
 import { appAt } from "../../app/contract.ts";
+import { keepOnly } from "../../app/web/notifications/subscriptions.ts";
 import { onTap } from "../../app/web/notifications/taps.ts";
 import { EnterCode } from "../../hosts/web/enter-code.tsx";
 import { HostList } from "../../hosts/web/host-list.tsx";
@@ -28,6 +29,10 @@ export function Page({ me }: { readonly me: Me }) {
 				: undefined,
 		[],
 	);
+	// One that was removed, here or elsewhere, notifies in this browser no more.
+	useEffect(() => {
+		if (list !== undefined) void keepOnly(list);
+	}, [list]);
 	return (
 		<>
 			{/* The owner's tabs say it. A guest has none. */}

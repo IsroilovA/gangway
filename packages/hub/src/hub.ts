@@ -131,7 +131,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		features,
 		// One that nobody has is answered as a Pi's: a stranger isn't told which there are.
 		siteAt: (label) => labels.siteOf(label) ?? visits.site,
-		identify: { person: signIn.person, host: (secret) => hosts.bySecret(secret) },
+		identify: { person: signIn.person, isOver: signIn.isOver, host: (secret) => hosts.bySecret(secret) },
 		log,
 	});
 	const tidy = () => {

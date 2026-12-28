@@ -329,7 +329,7 @@ page of it, `/app`, shows a Pi in a frame that fills the screen (`features/app/`
   same in the frame: hub and Pis are below one domain, so to a browser no cookie there is a stranger's.
 - **One switcher,** the one in Pi's title bar. Its links are plain ones and move the frame. **Your Pis** leaves it (`target="_top"`), and so do the hub's notes.
 - **Nothing else of the hub's loads in there.** What is asked for all the same, as when a sign-in ended, gets a page that only loads the app again (`outOfFrame`). The hub then
-  asks to sign in, on top, and leads back to the app. The app's policy keeps every other site out, so a provider's page too (`frame-src`).
+  asks to sign in, on top. Afterwards the app begins with the list: what was open is gone with the sign-in. The app's policy keeps every other site out, so a provider's page too (`frame-src`).
 - **Pi's bridge** (`host-bridge` in Pi Roam) says by the origin of its messages which Pi the frame shows, where in it, and whether the person chose light or dark. The app keeps
   that in the browser, and opens there again. An offline Pi says nothing: opened anew, the app shows the one before.
 - **The app tells Pi where the screen isn't its own.** Only the outermost page knows. Padding around the frame was the other way. It needs less, but whatever Pi draws to the edge would end
@@ -348,14 +348,16 @@ A browser lets no frame ask for them, so the Pi's page asks the app. How is a co
 
 - **The hub has no part in it.** The Pi encrypts each notification for the browser and sends it to the browser's push service by itself.
 - **The person is asked once, for all Pis:** permission is the app's address's. The press on the switch in the frame counts for the page around it too, but only for a moment. So the
-  app asks before anything else.
+  app asks before anything else, and without a press it doesn't ask.
 - **Each Pi has a service worker registration of its own,** by its id at the hub: a push subscription belongs to one registration and one key. All run one script, whose address says
   whose it is. Their folders hold no page, so they control none.
 - **A tap opens the app with that Pi's page.** An open app takes it, and goes there without loading anew: by Pi's bridge where that Pi is open, else by the frame's address. The service
   worker opens no other Pi and no other site. Apple's browsers follow the address in the push without asking it.
-- **A subscription ends** when the Pi's switch is turned off, when someone signs out, and when the app opens and the Pi is no longer in their list. Every way out leads to the sign-in page,
-  so that is where they end (`signedOut` in a page's file). Whoever comes back has them again once they open the Pi, whose page renews its subscription, or
-  turns them on again if the Pi sent one meanwhile and learned that nobody is there.
+- **A subscription ends** when the Pi's switch is turned off, when the app or the hub's list is open and the Pi is no longer theirs, and with the sign-in. Whoever signs in again turns them
+  on again.
+- **With a sign-in that is over, the hub's next page clears what the browser kept** (`Clear-Site-Data`, one place in `core/front-door.ts`): service workers with their subscriptions, and what
+  was open last. So whoever has the browser next gets nothing of it, whichever way it ended, also where someone just signs in over it. The cookie stays, by which the hub knows such a browser.
+- **A window that is still open turns nothing on after that:** the app asks the hub before it subscribes whether the Pi is still theirs.
 - **Read elsewhere,** one goes away while the app shows its Pi. The app can't do it for the others: it hears only the Pi in its frame.
 
 ## 8. The connection
@@ -462,8 +464,12 @@ A mistake here can give someone a shell on your computers. These are requirement
 11. Agents get no tool of ours to add people, connect hosts or change the hub. The one exception is publishing pages (section 11): a session's own agents alone, only their
     Pi's own pages, and a person can switch it off in Pi. Dev servers they open with Pi's tools are for the owner alone.
 
-**Accepted:** a home screen's app shows no address, so a Pi someone took over can show a false sign-in there. A code typed into it opens the hub, and with it every Pi. We know no
-cheap fix.
+**Accepted:**
+
+- One permission is for all Pis in the app, so once it is given any of them can turn its own notifications on.
+- Apple's browsers follow the address in a push without our service worker, so a hostile Pi can open any address there, as any link can.
+- A home screen's app shows no address, so a Pi someone took over can show a false sign-in there. A code typed into it opens the hub, and with it every Pi. We
+  know no cheap fix.
 
 ## 11. Published pages
 
