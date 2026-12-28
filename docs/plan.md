@@ -61,7 +61,7 @@ addresses for dev servers.
 - **Features plug into a small core.** Each has its own folder, and one file that declares what it adds: routes, tables, pages, addresses, cleanup. `hub.ts` lists them
   and hands each what it needs from the others. The web app finds their pages by itself.
   - **Some need each other.** Sign-in, hosts and the relay import no other feature. The door needs sign-in; visits needs those four; forwards needs the door, hosts and
-    the relay; machines needs hosts and the relay; pages needs the door and hosts. Home's page leads to the app's. Nothing goes in circles.
+    the relay; machines needs hosts and the relay; pages needs the door and hosts. Home's page leads to the app's, and hears of taps from it. Nothing goes in circles.
   - **These can go,** with their folder and their lines in `hub.ts`: guests, pages, forwards, and machines (with its part of `packages/hub/from-pi.ts`). In the plugin:
     switcher, pages, machines. People and forwards can't there: the connection asks for their lists.
   - **Whose an address is, one place says** (`core/labels.ts`): each feature says which it has (`Site.has`), and the front door, the door and whoever gives one ask there. Nobody's
@@ -151,6 +151,7 @@ Tests: Vitest. Add another dependency only with a reason written down.
 | **Who may enter a Pi: links, people, which email or admission is whom** | **Pi itself** | The plugin reports those with a role. The hub keeps the last report |
 | **What a person may do in a Pi** | **Pi itself (roles)** | The hub never knows |
 | Which of Pi's machines is which computer | That Pi's plugin, `machines` | It follows the hub's list, which comes over the link |
+| Which Pis may notify in a browser | That browser: the app's push subscriptions | The Pi has the address it was given. The hub knows nothing of it |
 | Dev servers | A Pi's own computer: its plugin, `forwards`. A machine: its pi-env | The hub knows only how their addresses are made |
 
 So the hub answers "who is this?" and the Pi answers "what may they do?".
@@ -335,7 +336,26 @@ page of it, `/app`, shows a Pi in a frame that fills the screen (`features/app/`
 - **The keyboard** makes the frame smaller, and Pi sees a smaller window. The hub's ground colour is Pi's, so going there and back is no flash.
 - **Back** goes through the frame's pages, as in a tab, then to the hub's list, then out.
 - **Pi offers no sign-out in a frame:** it leaves that to whoever frames it. It is at the hub, below **Your Pis**.
-- **Notifications don't work in a frame.** Who wants Pager's opens a Pi at its own address, or puts that on the home screen. That is an app of its own, for one Pi.
+
+**The app's parts** (`features/app/web/`). `hear.ts` says whom the app listens to: the page in its frame, at the address of one of the person's Pis. Whoever listens is a part of its
+own, and `page.tsx` puts them together: `follow.ts` for Pi's bridge, `notifications/` for the rest of this section. That one can go, with its few lines around it.
+
+**Notifications** (`features/app/web/notifications/`)
+
+A browser lets no frame ask for them, so the Pi's page asks the app. How is a contract that isn't ours: the plugin [Pager](https://github.com/IsroilovA/pi-roam-pager) has it in its
+`spec/`, and any other could speak it. We have our own code for it, and a copy of its cases in our tests. Where no page asks, the app asks nobody and shows nothing.
+
+- **The hub has no part in it.** The Pi encrypts each notification for the browser and sends it to the browser's push service by itself.
+- **The person is asked once, for all Pis:** permission is the app's address's. The press on the switch in the frame counts for the page around it too, but only for a moment. So the
+  app asks before anything else.
+- **Each Pi has a service worker registration of its own,** by its id at the hub: a push subscription belongs to one registration and one key. All run one script, whose address says
+  whose it is. Their folders hold no page, so they control none.
+- **A tap opens the app with that Pi's page.** An open app takes it, and goes there without loading anew: by Pi's bridge where that Pi is open, else by the frame's address. The service
+  worker opens no other Pi and no other site. Apple's browsers follow the address in the push without asking it.
+- **A subscription ends** when the Pi's switch is turned off, when someone signs out, and when the app opens and the Pi is no longer in their list. Every way out leads to the sign-in page,
+  so that is where they end (`signedOut` in a page's file). Whoever comes back has them again once they open the Pi, whose page renews its subscription, or
+  turns them on again if the Pi sent one meanwhile and learned that nobody is there.
+- **Read elsewhere,** one goes away while the app shows its Pi. The app can't do it for the others: it hears only the Pi in its frame.
 
 ## 8. The connection
 
@@ -417,7 +437,8 @@ A mistake here can give someone a shell on your computers. These are requirement
 1. **Whoever controls the hub controls every Pi and machine.** It is not end-to-end encrypted, and with the tunnel Cloudflare can read along. The README says so.
 2. Only the owner's verified email connects or removes hosts. A host may remove itself. A machine's secret does nothing else, and asks for nothing of a Pi's (access `pi`).
 3. Each Pi, dev server and the hub have their own origin. Cookies are `__Host-`, never for the parent domain. Only the hub's origin shows a Pi in a frame. Nobody shows
-   the hub, a dev server or a published page in one.
+   the hub, a dev server or a published page in one. The hub's app hears only the page in its frame, by the origin the browser names, and gives a Pi
+   nothing of another's.
 4. Pi addresses share a domain, so browsers treat them as related. Check `Origin` and `Sec-Fetch-Site`: a page of one Pi can't call another, or the hub.
    It can make one load a page, as any link can: into a tab, or into a frame that then stays empty. A request doesn't say whose frame it is for, so the answer does.
 5. The hub decides who someone is. Identity headers from a browser are always dropped.
@@ -517,6 +538,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 | Guests by link | A link made at the local address, for one: the guest joins, is the same on a phone and in the hub's app, gets another role as themself, and is out within five seconds of being removed. A stranger with the used link. Without an email: joining at 390 px, coming back, being removed, signing out |
 | Several Pis | From one to the other in two taps at 390 px |
 | On a home screen | Chrome as an installed app at 390 px: in, switching, Back, opening again, signing out, a sign-in that ended, an offline Pi. In Safari's engine once by hand, with a scripted Pi |
+| Notifications in the app | On, off and on again, two Pis, taps, signing out, a guest: with a small page that speaks the contract, and a stand-in for the push service. With Pager and Google's push service once by hand |
 | Published pages | An agent publishes, a stranger reads, it changes behind its link, moves to a name, and is gone after deleting |
 | Computers | The real pi-env: commands, files, a terminal, dev servers, the computer use plugin's driver, either end going away |
 
@@ -525,6 +547,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 - Google's sign-in, what Cloudflare's settings do to pages (it can rewrite email addresses in them), Safari, Windows, a laptop that really sleeps.
 - The app on a real phone: its icons, the notch and the home bar, the keyboard on an iPhone, swiping back, signing in at a provider and coming back into the app, links to
   other sites.
+- Notifications on any phone. Above all, whether an iPhone lets the app ask after a press in the frame: there is no other way in the app if it doesn't.
 - On a real server: a broken update, going back, restoring a backup, a restart. The hub runs on one, an Intel processor behind Cloudflare Access and its tunnel, with a Pi on
   Linux and one in the Mac app, and was updated there. The rest was tried on Docker in a Debian container.
 - The service that `pi-env install` sets up. A computer beside one at Radius, or with an Intel processor.

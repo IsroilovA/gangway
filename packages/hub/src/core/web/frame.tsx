@@ -2,6 +2,7 @@
 
 import { type ReactNode, useState } from "react";
 import type { Me } from "../access.ts";
+import { SIGN_IN_PATH } from "../contract.ts";
 import { ask, wordsFor } from "./ask.ts";
 import { Menu } from "./menu.tsx";
 import { useAsked } from "./use-asked.ts";
@@ -14,7 +15,7 @@ export function Frame({ tabs, children }: { readonly tabs: readonly Tab[]; reado
 	const signOut = async (everywhere = false) => {
 		try {
 			await ask("POST", everywhere ? "/api/sign-out/everywhere" : "/api/sign-out");
-			location.assign("/sign-in");
+			location.assign(SIGN_IN_PATH);
 		} catch (problem) {
 			setFailed(problem);
 		}

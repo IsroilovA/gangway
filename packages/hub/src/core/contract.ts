@@ -1,7 +1,10 @@
 // What the core and the hub's pages share.
 
-/** Where someone who isn't signed in goes, and comes back from to `next`. */
-export const signInPage = (next: string): string => `/sign-in?${new URLSearchParams({ next })}`;
+/** Where every way out leads, and everyone who isn't signed in. */
+export const SIGN_IN_PATH = "/sign-in";
+
+/** The way there, and back to `next`. */
+export const signInPage = (next: string): string => `${SIGN_IN_PATH}?${new URLSearchParams({ next })}`;
 
 /** Where an open page listens (`changes.ts`), and the words it hears. */
 export const CHANGES_PATH = "/api/changes";

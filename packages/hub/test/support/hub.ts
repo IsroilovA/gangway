@@ -34,19 +34,15 @@ export type TestHub = {
 	readonly stop: () => Promise<void>;
 };
 
-/** `changed`: the settings as no environment says them. */
+/** `changed`: the settings as no environment says them. `built`: its real pages, in their folder. */
 export async function testHub(
 	env: Readonly<Record<string, string>> = {},
 	changed: (settings: Settings) => Settings = (settings) => settings,
+	built?: string,
 ): Promise<TestHub> {
 	const port = await freePort();
 	const folder = mkdtempSync(join(tmpdir(), "gangway-test-"));
-	const pages = join(folder, "pages");
-	mkdirSync(join(pages, "assets"), { recursive: true });
-	writeFileSync(join(pages, "index.html"), "<!doctype html>the hub's page");
-	writeFileSync(join(pages, "assets", "app.js"), "// the app");
-	cpSync(fileURLToPath(new URL("../../src/core/web/public", import.meta.url)), pages, { recursive: true });
-	layFromPi(pages);
+	const pages = built ?? layPages(join(folder, "pages"));
 	const read = readSettings({
 		HUB_URL: `http://hub.localhost:${port}`,
 		PI_DOMAIN: "localhost",
@@ -80,6 +76,16 @@ export async function testHub(
 			rmSync(folder, { recursive: true, force: true });
 		},
 	};
+}
+
+/** Pages that only say that they are, and what the build lays beside its own. */
+function layPages(folder: string): string {
+	mkdirSync(join(folder, "assets"), { recursive: true });
+	writeFileSync(join(folder, "index.html"), "<!doctype html>the hub's page");
+	writeFileSync(join(folder, "assets", "app.js"), "// the app");
+	cpSync(fileURLToPath(new URL("../../src/core/web/public", import.meta.url)), folder, { recursive: true });
+	layFromPi(folder);
+	return folder;
 }
 
 /** A browser the owner is signed in with. */

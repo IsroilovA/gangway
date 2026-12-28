@@ -1,10 +1,12 @@
 // The list of Pis: open one, connect another, rename or remove one.
 
 import type { OpenPi } from "@gangway/protocol";
+import { useEffect } from "react";
 import type { Me } from "../../../core/access.ts";
 import { wordsFor } from "../../../core/web/ask.ts";
 import { useAsked } from "../../../core/web/use-asked.ts";
 import { appAt } from "../../app/contract.ts";
+import { onTap } from "../../app/web/notifications/taps.ts";
 import { EnterCode } from "../../hosts/web/enter-code.tsx";
 import { HostList } from "../../hosts/web/host-list.tsx";
 
@@ -16,6 +18,16 @@ export const tab = "Pis";
 
 export function Page({ me }: { readonly me: Me }) {
 	const { value: list, error, again } = useAsked<readonly OpenPi[]>("/api/pis", true);
+	useEffect(
+		() =>
+			isApp
+				? onTap((url) => {
+						location.assign(url);
+						return true;
+					})
+				: undefined,
+		[],
+	);
 	return (
 		<>
 			{/* The owner's tabs say it. A guest has none. */}

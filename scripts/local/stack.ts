@@ -52,6 +52,18 @@ type Options = {
 	readonly signal?: AbortSignal;
 };
 
+/** Builds the hub's pages. Answers their folder. */
+export function buildPages(): string {
+	const built = spawnSync("npm", ["run", "build", "--silent"], {
+		cwd: root,
+		// A test's own would make React's development build of them.
+		env: { ...process.env, NODE_ENV: "production" },
+		stdio: ["ignore", "ignore", "inherit"],
+	});
+	if (built.status !== 0) throw new Error("The pages could not be built. Did you run npm install?");
+	return join(root, "packages/hub/dist");
+}
+
 export async function startStack({ names, port, say, github, signal }: Options): Promise<Stack> {
 	const endings: (() => void | Promise<void>)[] = [];
 	const stop = async () => {
@@ -67,13 +79,7 @@ export async function startStack({ names, port, say, github, signal }: Options):
 
 	async function start(): Promise<Stack> {
 		say("Building the hub's pages…");
-		const built = spawnSync("npm", ["run", "build", "--silent"], {
-			cwd: root,
-			// A test's own would make React's development build of them.
-			env: { ...process.env, NODE_ENV: "production" },
-			stdio: ["ignore", "ignore", "inherit"],
-		});
-		if (built.status !== 0) throw new Error("The pages could not be built. Did you run npm install?");
+		buildPages();
 
 		// Below one name, as on a real domain: to a browser, `a.localhost` and `b.localhost` have nothing to do with each other.
 		const domain = "gangway.localhost";

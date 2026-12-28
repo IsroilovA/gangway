@@ -5,7 +5,7 @@ import type { IncomingHttpHeaders } from "node:http";
 import { object, optional, text } from "@gangway/protocol";
 import type { Person } from "../../core/access.ts";
 import { type Answer, done, json, redirect, refusal, withCookies } from "../../core/answer.ts";
-import { signInPage } from "../../core/contract.ts";
+import { SIGN_IN_PATH, signInPage } from "../../core/contract.ts";
 import { cookie, cookieIn, KEPT_SECONDS } from "../../core/cookies.ts";
 import type { Database } from "../../core/database.ts";
 import type { Feature } from "../../core/feature.ts";
@@ -153,7 +153,7 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 			onEnded();
 		},
 		feature: {
-			pages: [{ path: "/sign-in", access: "public", skip: { limit: TRIES, to: straightOn } }],
+			pages: [{ path: SIGN_IN_PATH, access: "public", skip: { limit: TRIES, to: straightOn } }],
 			start: () => migrate(auth),
 			tidy: (now) => {
 				accounts.forget(now);
