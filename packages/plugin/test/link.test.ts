@@ -54,6 +54,7 @@ beforeAll(async () => {
 		port: () => (pi.address() as AddressInfo).port,
 		show: (status) => seen.push(status),
 		computers: (all) => told.push(all),
+		signIns: () => {},
 		report: () => {},
 	};
 	const kept = keepLink(parts, stopping.signal);
@@ -357,6 +358,7 @@ describe("before a hub that is broken or gone quiet, the link", () => {
 				port: () => (pi.address() as AddressInfo).port,
 				show: (status) => states.push(status),
 				computers: (all) => told.push(all),
+				signIns: () => {},
 				report: (reason) => why.push(reason),
 			},
 			stopping.signal,

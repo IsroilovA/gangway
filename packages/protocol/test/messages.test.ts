@@ -98,6 +98,23 @@ describe("the hub's control message", () => {
 		expect(parseHostMessage(JSON.stringify(told))).toBeUndefined();
 	});
 
+	it("says how long ago the oldest sign-in of each began that still stands, or that they have none", () => {
+		const guests = [{ email: "guest@example.com", ago: 5 }, { email: "gone@example.com" }];
+		const told = { version: 2, type: "sign_ins", owner: { ago: 0 }, guests };
+		const heard = (changed: object) => parseHubMessage(JSON.stringify({ ...told, ...changed }));
+		expect(heard({})).toEqual(told);
+		expect(heard({ owner: {}, guests: [] })).toBeDefined();
+		for (const wrong of [
+			{ owner: undefined },
+			{ owner: { ago: -1 } },
+			{ owner: { ago: "1" } },
+			{ guests: undefined },
+			{ guests: [{ email: "nobody", ago: 1 }] },
+			{ guests: Array(GUESTS_MAX + 1).fill(guests[0]) },
+		])
+			expect(heard(wrong), JSON.stringify(wrong)).toBeUndefined();
+	});
+
 	it("asks only for paths at the host", () => {
 		const at = (path: string) => RequestHead({ ...open.request, path });
 		expect(at("/a?b=c")).toBe(true);

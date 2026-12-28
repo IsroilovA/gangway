@@ -137,7 +137,7 @@ docker compose exec hub node src/owner-link.ts
 
 ## You lost a device
 
-At the hub, press your email at the bottom, then **Sign out everywhere**. If the device ran a Pi, or was one of your computers at the hub, remove it from the list there
+At the hub, press your email at the bottom, then **Sign out everywhere**. It gets no more notifications of your Pis either. If the device ran a Pi, or was one of your computers at the hub, remove it from the list there
 too.
 
 ## Update

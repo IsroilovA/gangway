@@ -112,7 +112,7 @@ packages/
     keep-up.ts        does what a changing value asks for, and again until it worked
     here.ts           what the hub says at this Pi's address, to the page that asks
     connection/       pairing, the link, passing requests to this Pi, its settings
-    people/           who came by a link, the report to the hub
+    people/           who came by a link, the report to the hub, ending sign-ins that are over there
     switcher/         your other Pis, in the title bar
     pages/            the agents' tools to publish, and their switches
     machines/         the hub's computers as Pi's machines, and their dev servers
@@ -180,7 +180,8 @@ So the hub answers "who is this?" and the Pi answers "what may they do?".
 - **The hub's own page shows with one provider too** after a refusal, which it explains, and in a browser that was signed in before: the provider may still know the person
   (Cloudflare does for a day), and going there would undo their signing out. Such a browser is known by the cookie of its ended sign-in, which signing out leaves there.
   So it holds wherever that was ended: at the hub, in Pi, on another device. After 30 days without use it is one more press.
-- **Sign out everywhere** ends all of a person's sign-ins, for a lost device or a copied cookie: each would last for as long as someone uses it.
+- **Sign out everywhere** ends all of a person's sign-ins, for a lost device or a copied cookie: each would last for as long as someone uses it. Their Pis end theirs too
+  (section 8), so a lost phone gets no more notifications either.
 - **It lasts 30 days after a browser last used it**, at the hub or at a Pi. Asking whether it stands only reads: the hub asks all the time, and once prolonged
   every sign-in for ever that way.
 - What is over the hub deletes itself. Better Auth does so only when someone comes back from a provider, and anyone can begin sign-ins.
@@ -371,6 +372,9 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
   way. More would be faster still there, but on a slow line every click waits behind it ([numbers](proofs/speed.md)).
 - **The hub tells each Pi its computers on the link:** the whole list when the link comes up and after each change, never the change alone. So whatever a Pi missed, the next link
   mends. A machine never gets it.
+- **The hub tells each Pi since when its people are signed in at the hub:** the owner, and everyone with an email whom the Pi named. Whole again, when the link comes up and after each
+  sign-in that began, ended or ran out (`features/visits/sign-ins.ts`). It says how long ago the oldest sign-in that still stands began, or that there is none, and not when: two computers'
+  clocks differ. The Pi ends what it gave them before that (`plugin/people/sign-ins.ts`), but for ten seconds that the word may take: it can't belong to one that still stands.
 - **Each connection to the hub is a new one.** Opening a Pi waits for that ([numbers](proofs/speed.md)). One kept open for it would have to be kept warm by asking, and may be dead when it
   is needed.
 - **What is on its way back is waited for.** Who asks for a host that left within the last ten seconds, or in the hub's first ten, is answered once it is there, and
@@ -442,7 +446,9 @@ A mistake here can give someone a shell on your computers. These are requirement
 4. Pi addresses share a domain, so browsers treat them as related. Check `Origin` and `Sec-Fetch-Site`: a page of one Pi can't call another, or the hub.
    It can make one load a page, as any link can: into a tab, or into a frame that then stays empty. A request doesn't say whose frame it is for, so the answer does.
 5. The hub decides who someone is. Identity headers from a browser are always dropped.
-6. Removing a person, a host or a sign-in closes what is open, not only the next request.
+6. Removing a person, a host or a sign-in closes what is open, not only the next request. A Pi's own sign-ins end with those at the hub, also when it was away meanwhile. One of several
+   devices that is signed out alone keeps the Pi's own until the older ones are gone too: it opens nothing without the hub, but may still get notifications, so a lost one needs
+   **Sign out everywhere**.
 7. Tickets and codes are random, short-lived and single use. Codes typed by people have attempt limits.
 8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
 9. Everything from outside is checked and bounded: sizes, counts, waiting times.
@@ -547,7 +553,8 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 - Google's sign-in, what Cloudflare's settings do to pages (it can rewrite email addresses in them), Safari, Windows, a laptop that really sleeps.
 - The app on a real phone: its icons, the notch and the home bar, the keyboard on an iPhone, swiping back, signing in at a provider and coming back into the app, links to
   other sites.
-- Notifications on any phone. Above all, whether an iPhone lets the app ask after a press in the frame: there is no other way in the app if it doesn't.
+- Notifications on any phone. Above all, whether an iPhone lets the app ask after a press in the frame: there is no other way in the app if it doesn't. And
+  whether Safari clears all of it with the sign-in.
 - On a real server: a broken update, going back, restoring a backup, a restart. The hub runs on one, an Intel processor behind Cloudflare Access and its tunnel, with a Pi on
   Linux and one in the Mac app, and was updated there. The rest was tried on Docker in a Debian container.
 - The service that `pi-env install` sets up. A computer beside one at Radius, or with an Intel processor.

@@ -20,6 +20,7 @@ import {
 	linkPath,
 	type Machines,
 	parseHubMessage,
+	type SignInsTold,
 } from "../../protocol/index.ts";
 import type { LinkStatus } from "../contract.ts";
 import type { Channel, ChannelLink, Target } from "./channel.ts";
@@ -41,6 +42,8 @@ type Parts = {
 	readonly show: (status: LinkStatus) => void;
 	/** The hub's computers, all of them. */
 	readonly computers: (all: Machines) => void;
+	/** Since when people are signed in at the hub. */
+	readonly signIns: (told: SignInsTold) => void;
 	/** For Pi's log: why a link ended. Not told again while it is the same one and no link worked since. */
 	readonly report: (why: string) => void;
 };
@@ -213,6 +216,8 @@ class Link {
 				return this.#channels.get(message.connection_id)?.close();
 			case "machines":
 				return this.#parts.computers(message.machines);
+			case "sign_ins":
+				return this.#parts.signIns(message);
 		}
 	}
 

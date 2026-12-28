@@ -34,6 +34,13 @@ export class Guests {
 		return this.#database.one(sql, host, by, id) !== undefined;
 	}
 
+	/** The emails `host` names. */
+	emailsAt(host: string): string[] {
+		return this.#database
+			.all<{ id: string }>("SELECT id FROM guests WHERE host = ? AND known_by = 'email'", host)
+			.map(({ id }) => id);
+	}
+
 	/** Takes `report` as all there is about `host`. */
 	replace(host: string, { guests }: GuestReport): void {
 		this.#database.together(() => {

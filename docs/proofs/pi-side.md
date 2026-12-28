@@ -44,6 +44,7 @@ A token someone got through the hub also works at the local port for as long as 
 | `RelayedIdentity` of kind `joining` | `/v1/server/sign-in` | Someone who may only use a link. Pi's sign-in route refuses them. A link makes them a person with this identity |
 | `RelayedIdentity` of kind `admission` | `/v1/server/sign-in` | A guest without an email. Pi signs them in again, as when the page lost its token, only while one of their sign-ins lives |
 | `SignIns.rows.ofProvider`, through `self.liveQuery` | `/v1/server/sign-in` | Live: the sign-ins of all admissions. They end with signing out, **End sign-ins** and being removed |
+| `SignIns.rows.ofProvider.page`, `SignIns.revoke` | `/v1/server/sign-in` | A sign-in knows when it was made, by this Pi's clock. Revoked, its token is worth nothing at once and its open links close |
 | `RelayedIdentitySource.joined` | `/v1/server/sign-in` | Told once a link was used by one who joins, before the page hears of it. Pi waits for as long as it takes |
 | `SignInFlow.identities.ofProvider`, through `self.liveQuery` | `/v1/server/sign-in` | Subject → person. Ours is the email |
 | `RolePersons`, `{ workspace: PI_WORKSPACE }` | `/v1/server` | Live: everyone with a role anywhere, owners included |

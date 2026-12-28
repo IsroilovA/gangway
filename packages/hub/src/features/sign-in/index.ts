@@ -26,6 +26,8 @@ export type SignIn = {
 	readonly person: Identify["person"];
 	/** Who is signed in as `session` now: nobody once that sign-in ended. Only asks. */
 	readonly standing: (session: string) => Person | undefined;
+	/** When the oldest sign-in of `email` that still stands began. */
+	readonly since: (email: string) => number | undefined;
 	/** A browser used this sign-in: its time starts anew. */
 	readonly keep: (session: string) => void;
 	/** Ends this sign-in, and closes all that is open with it. */
@@ -147,6 +149,7 @@ export function createSignIn({ settings, database, log, isGuest, onChanged }: Pa
 			const email = accounts.emailOf(session, Date.now());
 			return email === undefined ? undefined : personOf(email, session);
 		},
+		since: (email) => accounts.since(email, Date.now()),
 		keep: (session) => accounts.keep(session, Date.now()),
 		signOut: (session) => {
 			accounts.end(session);

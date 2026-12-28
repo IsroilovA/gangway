@@ -9,7 +9,8 @@ import { PROVIDERS } from "../people/guests.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { principalOf, RELAY } from "./mark.ts";
 
-const OWNER = gangwayPlugin.id("owner");
+/** Under this name Pi knows its owner's identity from the hub. */
+export const OWNER = gangwayPlugin.id("owner");
 
 /** What Pi takes a guest for: an admission can't be signed in again once its sign-ins ended. */
 const KINDS = { email: "identity", admission: "admission" } as const;

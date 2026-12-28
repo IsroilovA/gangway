@@ -24,6 +24,16 @@ export class Accounts {
 		return row !== undefined && Date.parse(row.expiresAt) > now ? row.email : undefined;
 	}
 
+	/** When the oldest sign-in of `email` that still stands began. */
+	since(email: string, now: number): number | undefined {
+		const row = this.#database.one<{ since: string | null }>(
+			'SELECT min(session.createdAt) AS since FROM session JOIN "user" ON "user".id = userId WHERE email = ? AND expiresAt > ?',
+			email,
+			new Date(now).toISOString(),
+		);
+		return typeof row?.since === "string" ? Date.parse(row.since) : undefined;
+	}
+
 	/** A browser used `session` at a Pi's address: it lasts from now on, as if used at the hub. Written once a day. */
 	keep(session: string, now: number): void {
 		const until = (seconds: number) => new Date(now + seconds * 1000).toISOString();

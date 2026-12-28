@@ -14,7 +14,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { RolePersons } from "@earendil-works/pi-roam/v1/server";
-import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { SignInFlow, SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { person, owner as piOwner, type TestThings, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { freePort } from "../../../scripts/local/free-port.ts";
@@ -22,8 +22,10 @@ import { type LocalProvider, startProvider } from "../../../scripts/local/provid
 import { aloneAt } from "../../hub/src/features/door/contract.ts";
 import { Browser } from "../../hub/test/support/browser.ts";
 import { ownerBrowser, post, providerEnv, signInAt, type TestHub, testHub } from "../../hub/test/support/hub.ts";
-import { eventually } from "../../hub/test/support/scripted-host.ts";
+import { eventually, ScriptedHost } from "../../hub/test/support/scripted-host.ts";
 import { INVITE_PATH } from "../../protocol/index.ts";
+import { Connection } from "../connection/connection.ts";
+import { OWNER } from "../connection/identity.ts";
 import { GangwayPeople } from "../people/contract.ts";
 import { Guests, PROVIDERS } from "../people/guests.ts";
 import { connectPi, online, startPi, type TestPi } from "./support/pi.ts";
@@ -400,6 +402,90 @@ describe("what the hub knows", () => {
 		await hears(["ann"]);
 		await hub.restart(() => give(bob, "viewer"));
 		await hears(["ann", "bob"]);
+	});
+});
+
+describe("rule 6: what this Pi gave through the hub ends with the sign-in there", () => {
+	/** This Pi's own sign-ins of one provider, as an open page or a plugin that tells people something sees them. */
+	const givenBy = (provider: string, subject?: string) =>
+		inPi(async (_things, ctx) => {
+			const { items } = await (await ctx.get(SignIns, {})).rows.ofProvider.page({ provider }, 100, ctx);
+			return items.filter((row) => subject === undefined || row.subject === subject).map(({ signIn }) => signIn);
+		});
+	const anns = () => givenBy(PROVIDERS.email, emailOf("ann"));
+	/** Ann on one more device, in this Pi too. */
+	const device = async (): Promise<Browser> => {
+		const browser = new Browser(hub.port);
+		await signInAt(hub, browser, "one", "ann");
+		await browser.load(hub.at("mac"));
+		expect(await enters(browser)).toBe(true);
+		return browser;
+	};
+	const signOut = (browser: Browser, path = "") => browser.ask(`${hub.settings.hub}/api/sign-out${path}`, post());
+	const aWhile = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+	it("for a lost device that never comes back, once they sign out everywhere from another, and for them alone", async () => {
+		await device();
+		const other = await device();
+		expect((await anns()).length).toBeGreaterThanOrEqual(2);
+		const owner = await ownerBrowser(hub);
+		await owner.load(hub.at("mac"));
+		expect(await enters(owner)).toBe(true);
+		const kept = await Promise.all([givenBy(OWNER), givenBy("owner"), givenBy(PROVIDERS.admission)]);
+		expect(kept[0]).not.toEqual([]);
+		await signOut(other, "/everywhere");
+		await eventually(async () => (await anns()).length === 0);
+		expect(await Promise.all([givenBy(OWNER), givenBy("owner"), givenBy(PROVIDERS.admission)])).toEqual(kept);
+		await signOut(owner, "/everywhere");
+		await eventually(async () => (await givenBy(OWNER)).length === 0);
+		expect(await givenBy("owner")).toEqual(kept[1]);
+	});
+
+	it("also when this Pi was away meanwhile, and not for whoever signed in again since", async () => {
+		await device();
+		const other = await device();
+		const [host, secret] = await inPi(async (_things, ctx) => {
+			const now = await (await ctx.get(Connection, {})).membership({}, ctx);
+			return [now?.host ?? "", now?.secret ?? ""];
+		});
+		// Something else has its link.
+		const instead = new ScriptedHost(hub.port, new URL(hub.settings.hub).host, host, secret);
+		await instead.connect();
+		await signOut(other, "/everywhere");
+		await aWhile();
+		const before = await anns();
+		expect(before.length).toBeGreaterThanOrEqual(2);
+		// Half a minute later they are back at the hub, before this Pi is.
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 30_000 });
+		try {
+			await signInAt(hub, new Browser(hub.port), "one", "ann");
+			instead.link.close();
+			await online(pi);
+			await eventually(async () => (await anns()).length === 0);
+			const back = await device();
+			await aWhile();
+			expect(await anns()).toHaveLength(1);
+			await signOut(back, "/everywhere");
+			await eventually(async () => (await anns()).length === 0);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("only for those older than the oldest that still stands there", async () => {
+		const first = await device();
+		const [old] = await anns();
+		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 10 * 60_000 });
+		try {
+			await device();
+			await aWhile();
+			expect(await anns()).toHaveLength(2);
+			await signOut(first);
+			await eventually(async () => (await anns()).length === 1);
+			expect(await anns()).not.toContain(old);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
 

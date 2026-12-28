@@ -4,11 +4,11 @@
 import { type Checked, either, list, object, one, optional, pair, parsed, text, whole } from "./check.ts";
 import { ForwardId } from "./forwards.ts";
 import { Machines } from "./machines.ts";
-import { Who } from "./people.ts";
+import { Email, GUESTS_MAX, Who } from "./people.ts";
 import type { PI_ENV_OWNER } from "./pi-env.ts";
 
 /** The WebSocket subprotocol of a Pi's link. Another one whenever what the two say changes: of two versions, they don't connect. */
-export const HOST_PROTOCOL = "gangway.host.v3";
+export const HOST_PROTOCOL = "gangway.host.v4";
 
 /** The subprotocol of the socket a host opens for one WebSocket channel. */
 export const CHANNEL_PROTOCOL = "gangway.channel.v1";
@@ -105,11 +105,22 @@ const Response = object({
 
 const MachinesTold = object({ version, type: one("machines"), machines: Machines });
 
+/** How long ago the oldest sign-in of theirs began that still stands at the hub, in ms. Without it, they have none. */
+const ago = optional(whole({ min: 0, max: Number.MAX_SAFE_INTEGER }));
+const SignInsTold = object({
+	version,
+	type: one("sign_ins"),
+	owner: object({ ago }),
+	/** Everyone with an email whom this Pi last named to the hub. */
+	guests: list(object({ email: Email, ago }), { max: GUESTS_MAX }),
+});
+export type SignInsTold = Checked<typeof SignInsTold>;
+
 export type ChannelOpen = Checked<typeof Open>;
 export type ChannelResponse = Checked<typeof Response>;
-export type PiTold = Checked<typeof MachinesTold>;
+export type PiTold = Checked<typeof MachinesTold> | SignInsTold;
 
-const HubMessage = either(Beat, either(Credit, either(Close, either(Open, MachinesTold))));
+const HubMessage = either(Beat, either(Credit, either(Close, either(Open, either(MachinesTold, SignInsTold)))));
 export type HubMessage = Checked<typeof HubMessage>;
 
 /**

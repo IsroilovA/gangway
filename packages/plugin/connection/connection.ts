@@ -39,6 +39,7 @@ import { DeviceForwards } from "../forwards/device.ts";
 import { keepUp } from "../keep-up.ts";
 import { messages } from "../messages.ts";
 import { Guests } from "../people/guests.ts";
+import { Standing, standingOf } from "../people/standing.ts";
 import { gangwayPlugin } from "../plugin.ts";
 import { askHub, hubOrigin, nothing } from "./hub-api.ts";
 import { identities, ownerProvider, signInScript } from "./identity.ts";
@@ -58,6 +59,8 @@ export const Connection = gangwayPlugin.local("connection-state", {
 		membership: method(obj({}), union([Membership, nul()])),
 		/** The hub's computers as it last told: none without a hub, `null` until one did. */
 		computers: union([arr(obj({ id: str(), name: str() })), nul()]),
+		/** As the hub last told, `null` until it did. */
+		standing: union([Standing, nul()]),
 		connect: method(ConnectRequest),
 		cancel: method(obj({})),
 		disconnect: method(obj({})),
@@ -101,6 +104,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const told = self.writable<readonly string[]>([]);
 		/** What the hub said its computers are, to this Pi as `host`. */
 		const computers = self.writable<{ readonly host: string; readonly all: Machines } | null>(null);
+		const standing = self.writable<Standing | null>(null);
 		const { rows: forwards } = self.get(DeviceForwards, {});
 		const mark = new Mark();
 
@@ -210,6 +214,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 								forwarded,
 								show: (status) => link.set(status),
 								computers: (all) => computers.set({ host, all }),
+								signIns: (told) => standing.set(standingOf(told)),
 								report,
 							},
 							signal,
@@ -259,6 +264,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 				if (now === null) return [];
 				return told?.host === now.host ? [...told.all] : null;
 			}),
+			standing: self.derive([standing], ([now]) => now),
 			membership: async () => {
 				const now = joined.value;
 				return now === null ? null : { hub: now.hub, host: now.host, secret: await secretOf(now) };

@@ -25,6 +25,7 @@ import { createPages } from "./features/pages/index.ts";
 import { createRelay } from "./features/relay/index.ts";
 import { createSignIn } from "./features/sign-in/index.ts";
 import { createVisits, PI_HOME_SCREEN_FOLDER } from "./features/visits/index.ts";
+import { signInTeller } from "./features/visits/sign-ins.ts";
 
 export type Hub = {
 	/** Ends what is over by time alone. The hub does it by itself, every few seconds. */
@@ -44,6 +45,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		log,
 		onTurned: (host) => {
 			machines.tell(host);
+			tellSignIns(host);
 			changes.look();
 		},
 	});
@@ -53,8 +55,9 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 	};
 	const { feature: guestsFeature, guests } = createGuests({
 		database,
-		onReported: () => {
+		onReported: (host) => {
 			recheck();
+			tellSignIns(host);
 			changes.look();
 		},
 	});
@@ -63,7 +66,10 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		database,
 		log,
 		isGuest: (email) => guests.isGuest(email),
-		onChanged: recheck,
+		onChanged: () => {
+			recheck();
+			tellSignIns();
+		},
 	});
 	const labels = new Labels(settings, () => parts.flatMap(({ site }) => site ?? []));
 	const { feature: hostsFeature, hosts } = createHosts({
@@ -75,6 +81,13 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 			machines.tell();
 			changes.look();
 		},
+	});
+	const tellSignIns = signInTeller({
+		hosts,
+		relay,
+		owner: settings.owner,
+		guestsOf: (host) => guests.emailsAt(host),
+		since: signIn.since,
 	});
 	const door = new Door({ settings, signIn, guardedAt: (label) => labels.siteOf(label)?.guarded(label) });
 	const visits = createVisits({

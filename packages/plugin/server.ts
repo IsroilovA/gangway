@@ -11,11 +11,13 @@ import { messages } from "./messages.ts";
 import { servePages } from "./pages/server.ts";
 import { GangwayPeople } from "./people/contract.ts";
 import { Guests, serveGuests } from "./people/guests.ts";
+import { serveSignIns } from "./people/sign-ins.ts";
 
 export default defineFacet((host) => {
 	serveGuests(host);
 	serveDeviceForwards(host);
 	serveConnection(host);
+	serveSignIns(host);
 	serveMachines(host);
 	servePages(host);
 	host.serve(GangwayPeople, (_params, _principal, _admitted, self) => ({ guests: self.get(Guests, {}).guests }), {
