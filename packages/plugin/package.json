@@ -1,6 +1,6 @@
 {
 	"name": "gangway-plugin",
-	"version": "0.2.3",
+	"version": "0.2.4",
 	"description": "Open this Pi from any browser, through your own hub.",
 	"keywords": [
 		"pi-roam-plugin"
