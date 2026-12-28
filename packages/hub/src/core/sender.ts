@@ -6,7 +6,7 @@
 import type { IncomingHttpHeaders } from "node:http";
 
 /** Of a request, as Node has it. */
-type Sent = { readonly method?: string | undefined; readonly headers: IncomingHttpHeaders };
+export type Sent = { readonly method?: string | undefined; readonly headers: IncomingHttpHeaders };
 
 /**
  * Where a page that is asked for shows: in a tab, or in a frame. `undefined`: it is no page load. One that went through
@@ -39,6 +39,10 @@ export function isFromOwnPage(sent: Sent, origin: string, framed = false): boole
 	if (site === undefined || site === "same-origin" || site === "none") return true;
 	return isPageLoad(sent) || (framed && site === "same-site" && loadsInto(sent) === "frame");
 }
+
+/** Whether a page of `origin` says that it sent a request. A program says nothing, and neither does a very old browser. */
+export const saysOwnPage = ({ headers }: Sent, origin: string): boolean =>
+	headers.origin === origin || headers["sec-fetch-site"] === "same-origin";
 
 /** Whether a WebSocket may be opened at `origin`. Browsers always name the page, and no other rule stops them. */
 export function isOwnSocket(headers: IncomingHttpHeaders, origin: string): boolean {

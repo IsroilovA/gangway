@@ -24,6 +24,7 @@ You run it yourself.
 - **Invite people.** Send one of Pi's own invite links. They need no account, and see only what you shared.
 - **Publish what an agent made,** such as a report or a small site. It gets a link that works while the Pi is off, and only you can open it unless you make
   it public.
+- **Receive webhooks.** A device at home, GitHub or anything else can [call a plugin](#receive-webhooks) in your Pi.
 - **Use computers that have no Pi.** One command adds a Mac or a Linux machine, and your Pis can work there.
 
 ## How it works
@@ -77,6 +78,60 @@ your temporary folder for the next time.
 3. On each Pi, add the plugin `git:github.com/isroilova/gangway`, and [connect it](docs/use-it.md#connect-a-pi).
 
 [Use it](docs/use-it.md) explains the rest: your phone, guests, pages, computers and dev servers.
+
+## Receive webhooks
+
+A sender that can't sign in reaches a plugin in your Pi at `https://mac.example.com/x/<plugin>/<route>`. The plugin needs nothing of Gangway's, only `crossSite: true` at its route.
+This is a whole one, for senders that sign what they send as GitHub does:
+
+```ts
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { defineFacet, plugin } from "@earendil-works/pi-roam/v1";
+import { Http } from "@earendil-works/pi-roam/v1/server";
+
+const doorbell = plugin("acme.doorbell");
+
+export default defineFacet((_host, self) => {
+	self.contribute(Http, {
+		routes: {
+			[`POST ${doorbell.route("ring")}`]: {
+				crossSite: true,
+				handler: async (request) => {
+					const secret = (await readFile(join(homedir(), ".doorbell-secret"), "utf8")).trim();
+					if (secret === "") throw new Error("the secret is empty");
+					const parts: Uint8Array[] = [];
+					for await (const part of request.body()) parts.push(part);
+					const body = Buffer.concat(parts);
+
+					const right = Buffer.from(`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`);
+					const given = Buffer.from(request.headers.get("x-hub-signature-256") ?? "");
+					if (given.length !== right.length || !timingSafeEqual(given, right)) return { kind: "error", status: 401 };
+
+					// It is genuine: do something with `body` here.
+					return { kind: "json", value: { heard: true } };
+				},
+			},
+		},
+	});
+});
+```
+
+Make its secret on the Pi's computer, and give the sender the same one:
+
+```sh
+(umask 077 && openssl rand -hex 32 > ~/.doorbell-secret)
+```
+
+- **The plugin has to check a secret itself.** Without that, anyone who knows the address can call it. A device that can't sign but can send a header puts the secret there: compare that
+  in the same way.
+- **Send with `POST`.** A `GET` that accepts `text/html` is taken for someone opening a page, and led to the sign-in.
+- **Enter the address with `https://`.** With `http://` the secret has crossed the internet readable by the time the sender is told to use https.
+- **Use a Pi that is always on.** While it is off, the sender gets an error, and nothing is kept for later.
+
+The hub takes 300 calls a minute from one internet connection, and 32 at once. All devices in a home share one. Each call may take 30 seconds.
 
 ## Help and problems
 

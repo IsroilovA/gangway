@@ -202,6 +202,51 @@ describe("rule 9: nobody is waited for without end", () => {
 		await eventually(() => host.wasClosed(first) && host.wasClosed(second));
 	});
 
+	it("someone who calls a webhook neither, whoever holds it up", async () => {
+		const [ring, other] = ["/x/acme.doorbell/ring", "/x/acme.doorbell/other"];
+		const sender = new Browser(hub.port);
+		const sent = sender.start(at(ring), { method: "POST", headers: { origin: "null", "content-length": "100" } });
+		sent.write("{");
+		const cutOff = new Promise((resolve) => sent.on("close", resolve));
+		const first = (await host.opened(ring)).connection_id;
+		// This one the Pi never answers.
+		const silent = sender.ask(at(other), { headers: { "sec-fetch-site": "cross-site" } }).catch(() => "cut off");
+		const second = (await host.opened(other)).connection_id;
+		await pass(29_000);
+		expect([first, second].map((channel) => host.wasClosed(channel))).toEqual([false, false]);
+		await pass(1_000);
+		await cutOff;
+		expect(await silent).toBe("cut off");
+		await eventually(() => host.wasClosed(first) && host.wasClosed(second));
+	});
+
+	it.each([
+		["who only joins", INVITE],
+		["who calls a webhook", "/x/acme.doorbell/ring"],
+	])("someone %s, also once they were answered and go on sending", async (_who, path) => {
+		const browser = path === INVITE ? await joining() : new Browser(hub.port);
+		const headers = { "content-length": "1000000000", ...(path !== INVITE && { origin: "null" }) };
+		const sent = browser.start(at(path), { method: "POST", headers });
+		sent.write("{");
+		const hungUp = new Promise((resolve) => sent.on("socket", (socket) => socket.on("close", () => resolve(true))));
+		let over = false;
+		void hungUp.then(() => {
+			over = true;
+		});
+		const answered = new Promise((resolve) =>
+			sent.on("response", (response) => response.resume().on("end", resolve)),
+		);
+		const { connection_id: channel } = await host.opened(path);
+		host.answer(channel, 200, [["content-length", "0"]]);
+		host.end(channel);
+		await answered;
+		await pass(29_000);
+		sent.write("{");
+		expect(over).toBe(false);
+		await pass(1_000);
+		await hungUp;
+	});
+
 	it("a Pi that takes nothing more of an upload", async () => {
 		const { answer } = await upload("/stuck");
 		await pass(120_000);

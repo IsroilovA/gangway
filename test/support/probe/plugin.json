@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.probe",
+	"version": "1.0.0",
+	"title": "Probe",
+	"description": "Says what its routes got, and which of them ran."
+}

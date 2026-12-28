@@ -75,6 +75,8 @@ Open the tunnel in the dashboard again, then **Routes → Add route → Publishe
 
 Then look at your domain's **DNS → Records**. If there is no `*`, add it: type CNAME, name `*`, target `<the tunnel's ID>.cfargotunnel.com`, proxied.
 
+Then open **SSL/TLS → Edge Certificates** and turn on **Always Use HTTPS**.
+
 Don't put Cloudflare Access in front of these addresses. Your Pis couldn't connect.
 
 ### 7. Sign in

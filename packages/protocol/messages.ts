@@ -8,7 +8,7 @@ import { Email, GUESTS_MAX, Who } from "./people.ts";
 import type { PI_ENV_OWNER } from "./pi-env.ts";
 
 /** The WebSocket subprotocol of a Pi's link. Another one whenever what the two say changes: of two versions, they don't connect. */
-export const HOST_PROTOCOL = "gangway.host.v4";
+export const HOST_PROTOCOL = "gangway.host.v5";
 
 /** The subprotocol of the socket a host opens for one WebSocket channel. */
 export const CHANNEL_PROTOCOL = "gangway.channel.v1";
@@ -52,8 +52,12 @@ export type Headers = Checked<typeof Headers>;
 /** Who a channel is for. The hub says it, from its own sign-in, never from what a browser claims. */
 export const Principal = either(
 	object({ kind: one("owner") }),
-	/** `joining`: the Pi doesn't let them in yet. They may use an invite link, and nothing else (`isInvite`). */
-	object({ kind: one("guest", "joining"), who: Who }),
+	either(
+		/** `joining`: the Pi doesn't let them in yet. They may use an invite link, and nothing else (`isInvite`). */
+		object({ kind: one("guest", "joining"), who: Who }),
+		/** The hub doesn't know who. They may call a plugin's webhook, and nothing else. */
+		object({ kind: one("nobody") }),
+	),
 );
 export type Principal = Checked<typeof Principal>;
 

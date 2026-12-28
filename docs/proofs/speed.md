@@ -43,6 +43,15 @@ way between hub and Pi and none before the browser, over https, nine tries each:
 The last is the price: the questions always left a connection to the hub, which the WebSocket of the opened page took over. Now it makes its own. Keeping one ready is left out: it
 would have to be kept warm by asking, or be made on a guess.
 
+## What a flood of strangers costs the owner
+
+A click at a Pi whose line takes 10 Mbit/s, while one address sends as much as the hub lets it, 1 MB each time. The middle one, measured once before and once after strangers got windows of 16 KB:
+
+| | Before | After |
+|---|---|---|
+| 300 calls of a webhook (64 KB each) | 1.7 s | 0.43 s |
+| 58 requests of the invite page (256 KB to 1 MB each) | 16.9 s | 0.46 s |
+
 ## The hub itself
 
 0.11 ms for a request it carries, 0.14 ms for its list. 50 open pages cost it about 1 MB. Nothing is compressed twice.

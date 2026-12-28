@@ -16,6 +16,7 @@ import type { Door, Visitor } from "../door/door.ts";
 import type { Host, Hosts } from "../hosts/hosts.ts";
 import { failure } from "../relay/failure.ts";
 import { requestHead } from "../relay/headers.ts";
+import { holderOf } from "../relay/link.ts";
 import type { Carried, Relay } from "../relay/relay.ts";
 
 type Parts = {
@@ -27,6 +28,8 @@ type Parts = {
 
 type Forward = { readonly host: Host; readonly forward: string };
 
+const OWNER = { kind: "owner" } as const;
+
 export function createForwards({ settings, hosts, relay, door }: Parts): Feature {
 	const byLabel = (label: string): Forward | undefined => {
 		const named = forwardIn(label);
@@ -36,19 +39,14 @@ export function createForwards({ settings, hosts, relay, door }: Parts): Feature
 	const guardedOf = (found: Forward | undefined): Guarded | undefined =>
 		found && { mayOpen: ({ owner }) => owner, arriveAt: (to) => to };
 
-	const carried = (
-		{ stands, who }: Visitor,
-		{ forward }: Forward,
-		origin: string,
-		request: IncomingMessage,
-	): Carried => ({
+	const carried = ({ stands }: Visitor, { forward }: Forward, origin: string, request: IncomingMessage): Carried => ({
 		opening: {
-			principal: { kind: "owner" },
+			principal: OWNER,
 			forward,
 			public_origin: origin,
 			request: requestHead(request, "program"),
 		},
-		holder: { who: who.id, stands },
+		holder: holderOf(OWNER, stands),
 	});
 
 	return {

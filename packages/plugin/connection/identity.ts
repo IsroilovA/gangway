@@ -24,7 +24,7 @@ export const identities = (reported: (id: string, ctx: Ctx) => Promise<void>): R
 	leave: LEAVE_PATH,
 	identityOf: (request) => {
 		const principal = principalOf(request);
-		if (principal === undefined) return undefined;
+		if (principal === undefined || principal.kind === "nobody") return undefined;
 		if (principal.kind === "owner") return { kind: "owner", provider: OWNER, subject: "owner" };
 		const { kind, who } = principal;
 		return { kind: kind === "joining" ? kind : KINDS[who.by], provider: PROVIDERS[who.by], subject: who.id };

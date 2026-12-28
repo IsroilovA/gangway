@@ -31,6 +31,8 @@ import {
 	hostPath,
 	type Machines,
 	NAME_MAX,
+	pathInPi,
+	type RequestHead,
 	type Who,
 } from "../../protocol/index.ts";
 import { cannot } from "../cannot.ts";
@@ -106,6 +108,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 		const computers = self.writable<{ readonly host: string; readonly all: Machines } | null>(null);
 		const standing = self.writable<Standing | null>(null);
 		const { rows: forwards } = self.get(DeviceForwards, {});
+		const router = self.registry(Http);
 		const mark = new Mark();
 
 		const joined = self.derive([stored], ([now]) => now.joined);
@@ -195,6 +198,11 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 						reportWarning(`gangway: not connected to the hub: ${why}`, BACKGROUND_CONTEXT);
 					const port = () => runtime.value.listening()?.port;
 					const forwarded = (id: string) => forwards.value.find(({ forward }) => forward === id)?.port;
+					// `public` alone is for Pi's own pages. This is for senders elsewhere, and Pi runs it for nobody.
+					const isWebhook = ({ method, path }: RequestHead) => {
+						const route = router.value.route(method, pathInPi(path));
+						return typeof route === "object" && route.crossSite;
+					};
 					const tell = async (all: readonly Who[]) => {
 						if (all.length > GUESTS_MAX)
 							reportWarning(`gangway: the hub lets in ${GUESTS_MAX} people, and no more`, BACKGROUND_CONTEXT);
@@ -212,6 +220,7 @@ export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 								mark,
 								port,
 								forwarded,
+								isWebhook,
 								show: (status) => link.set(status),
 								computers: (all) => computers.set({ host, all }),
 								signIns: (told) => standing.set(standingOf(told)),

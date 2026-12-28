@@ -18,18 +18,19 @@ export const signInAt = (route: string): string =>
 /** Pi's page for its invite links, with all it needs below it. A link has its secret behind this. */
 export const INVITE_PATH = "/_pi-roam/invite/";
 
-/**
- * Whether `path`, with its query, is Pi's invite page and nothing else: all that someone may ask for whom the Pi doesn't
- * know. Read as Pi's own server reads it, which takes `..` and `\` for ways out of there.
- */
-export const isInvite = (path: string): boolean =>
-	path.startsWith(INVITE_PATH) &&
-	URL.canParse(`http://pi${path}`) &&
-	new URL(`http://pi${path}`).pathname.startsWith(INVITE_PATH);
+/** The path of a request for `path`, without its query, as Pi's own server reads it: `..` and `\` are ways out of a folder. */
+export const pathInPi = (path: string): string => new URL(`http://pi${path}`).pathname;
+
+const isBelow = (folder: string, path: string): boolean => path.startsWith(folder) && pathInPi(path).startsWith(folder);
+
+/** Whether `path`, with its query, is Pi's invite page and nothing else: all that someone who joins may ask for. */
+export const isInvite = (path: string): boolean => isBelow(INVITE_PATH, path);
+
+/** Whether `path` is where Pi has what its plugins answer (`/x/<plugin>/…`), and with it their webhooks. */
+export const isPluginRoute = (path: string): boolean => isBelow("/x/", path);
 
 /** Pi's invite page with the secret of the link `path` where its script alone reads it, and no server any more. */
-export const inviteAt = (path: string): string =>
-	`${INVITE_PATH}#${new URL(`http://pi${path}`).pathname.slice(INVITE_PATH.length)}`;
+export const inviteAt = (path: string): string => `${INVITE_PATH}#${pathInPi(path).slice(INVITE_PATH.length)}`;
 
 /** The hub's, not Pi's: ends this browser's whole sign-in, at every Pi. Pi's own sign-out goes there. */
 export const LEAVE_PATH = "/__leave";

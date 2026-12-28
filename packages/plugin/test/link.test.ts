@@ -4,7 +4,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
-import type { Browser } from "../../hub/test/support/browser.ts";
+import { Browser } from "../../hub/test/support/browser.ts";
 import { addComputer, connectHost, ownerBrowser, type TestHub, testHub } from "../../hub/test/support/hub.ts";
 import { closed, eventually, opened } from "../../hub/test/support/scripted-host.ts";
 import { encodeData, type Machines } from "../../protocol/index.ts";
@@ -25,6 +25,8 @@ let parts: Parameters<typeof keepLink>[0];
 const mark = new Mark();
 /** The dev servers that have an address, by the hub's name for each. */
 const forwards = new Map<string, number>();
+/** The webhooks here, as method and path. */
+const webhooks = new Set<string>();
 const answers = new Map<string, (request: IncomingMessage, response: ServerResponse) => void>();
 const sockets = new Map<string, (socket: WebSocket, request: IncomingMessage) => void>();
 
@@ -51,6 +53,7 @@ beforeAll(async () => {
 		membership: { hub: hub.settings.hub, host, secret },
 		mark,
 		forwarded: (forward) => forwards.get(forward),
+		isWebhook: ({ method, path }) => webhooks.has(`${method} ${path}`),
 		port: () => (pi.address() as AddressInfo).port,
 		show: (status) => seen.push(status),
 		computers: (all) => told.push(all),
@@ -246,6 +249,39 @@ describe("a request", () => {
 	});
 });
 
+describe("rule 10: a request of nobody", () => {
+	const elsewhere = { origin: "https://elsewhere.example" };
+	const send = (path: string, method = "POST", headers = {}) =>
+		new Browser(hub.port).ask(at(path), {
+			method,
+			body: "ding",
+			headers: { ...elsewhere, "content-length": "4", ...headers },
+		});
+
+	it("reaches Pi only at a webhook, asked each time, and hears the same of all else", async () => {
+		const asked: string[] = [];
+		for (const path of ["/x/acme.doorbell/ring", "/x/acme.doorbell/private"])
+			answers.set(path, (request, response) => {
+				asked.push(`${request.method} ${request.url}`);
+				response.end("dong");
+			});
+		const refused = { status: 401, body: "Not signed in.\n" };
+		const ring = "/x/acme.doorbell/ring";
+		expect(await send(ring)).toMatchObject(refused);
+		webhooks.add(`POST ${ring}`);
+		expect(await send(ring)).toMatchObject({ status: 200, body: "dong" });
+		const [other, none] = [await send("/x/acme.doorbell/private"), await send("/x/acme.doorbell/none")];
+		for (const { headers } of [other, none]) delete headers.date;
+		expect({ ...other, url: "" }).toEqual({ ...none, url: "" });
+		expect(other).toMatchObject(refused);
+		expect(await send(ring, "PUT")).toMatchObject(refused);
+		expect((await send(ring, "HEAD")).status).toBe(401);
+		webhooks.delete(`POST ${ring}`);
+		expect(await send(ring)).toMatchObject(refused);
+		expect(asked).toEqual([`POST ${ring}`]);
+	});
+});
+
 describe("a WebSocket", () => {
 	it("passes what Pi says at once, before anyone listened", async () => {
 		sockets.set("/first", (socket) => {
@@ -355,6 +391,7 @@ describe("before a hub that is broken or gone quiet, the link", () => {
 				membership: { hub: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, host: "h", secret: "s" },
 				mark: new Mark(),
 				forwarded: () => undefined,
+				isWebhook: () => false,
 				port: () => (pi.address() as AddressInfo).port,
 				show: (status) => states.push(status),
 				computers: (all) => told.push(all),

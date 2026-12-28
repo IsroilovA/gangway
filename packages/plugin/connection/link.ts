@@ -20,6 +20,7 @@ import {
 	linkPath,
 	type Machines,
 	parseHubMessage,
+	type RequestHead,
 	type SignInsTold,
 } from "../../protocol/index.ts";
 import type { LinkStatus } from "../contract.ts";
@@ -32,6 +33,8 @@ import { socketChannel } from "./socket-channel.ts";
 /** The hub, and who this Pi is there. */
 export type Membership = { readonly hub: string; readonly host: string; readonly secret: string };
 
+type IsWebhook = (request: RequestHead) => boolean;
+
 type Parts = {
 	readonly membership: Membership;
 	readonly mark: Mark;
@@ -39,6 +42,8 @@ type Parts = {
 	readonly port: () => number | undefined;
 	/** The port of a dev server the hub names. */
 	readonly forwarded: ForwardedPort;
+	/** Whether a plugin of this Pi has a webhook there, now. */
+	readonly isWebhook: IsWebhook;
 	readonly show: (status: LinkStatus) => void;
 	/** The hub's computers, all of them. */
 	readonly computers: (all: Machines) => void;
@@ -82,9 +87,20 @@ export async function keepLink(parts: Parts, signal: AbortSignal): Promise<void>
 	}
 }
 
-/** Whether Pi is asked at all. The hub judged it already: someone who only joins gets the invite page, and nothing else. */
-export const mayAsk = ({ principal, kind, request }: Pick<ChannelOpen, "principal" | "kind" | "request">): boolean =>
-	principal.kind !== "joining" || (kind === "http" && isInvite(request.path));
+/**
+ * Whether they may have what a channel is for. Dev servers are the owner's alone. Someone who only joins gets the invite
+ * page and nothing else, which the hub judged already. Someone the hub doesn't know gets the webhooks of this Pi's
+ * plugins, which it alone knows.
+ */
+export function mayAsk(
+	{ principal, kind, request, forward }: Pick<ChannelOpen, "principal" | "kind" | "request" | "forward">,
+	isWebhook: IsWebhook,
+): boolean {
+	if (principal.kind === "owner") return true;
+	if (forward !== undefined) return false;
+	if (principal.kind === "guest") return true;
+	return kind === "http" && (principal.kind === "joining" ? isInvite(request.path) : isWebhook(request));
+}
 
 /** One link, from its first byte to its last. */
 class Link {
@@ -231,13 +247,11 @@ class Link {
 		};
 	}
 
-	/** Where a channel leads on this computer: to Pi, or for its owner alone to a dev server. */
-	#target(open: ChannelOpen): Target | undefined {
-		const { forward, principal } = open;
+	/** Where a channel leads on this computer: to Pi, or to a dev server. */
+	#target({ forward }: ChannelOpen): Target | undefined {
 		const own = this.#parts.port();
-		if (forward === undefined)
-			return own === undefined || !mayAsk(open) ? undefined : { host: "127.0.0.1", port: own };
-		const port = principal.kind === "owner" ? this.#parts.forwarded(forward) : undefined;
+		if (forward === undefined) return own === undefined ? undefined : { host: "127.0.0.1", port: own };
+		const port = this.#parts.forwarded(forward);
 		// Pi's own is never a dev server's, whatever port it has now.
 		return port === undefined || port === own ? undefined : { host: "localhost", port };
 	}
@@ -246,7 +260,10 @@ class Link {
 		const id = message.connection_id;
 		const link = this.#linkOf(id);
 		const { mark, membership } = this.#parts;
-		const target = this.#target(message);
+		const isAllowed = mayAsk(message, this.#parts.isWebhook);
+		// One answer for all that isn't theirs, there or not.
+		if (!isAllowed && message.kind === "http") return plainAnswer(link, 401, "Not signed in.");
+		const target = isAllowed ? this.#target(message) : undefined;
 		if (target === undefined && message.forward !== undefined && message.kind === "http")
 			return plainAnswer(link, 404, "This dev server has no address any more.");
 		if (target === undefined || this.#channels.has(id)) {

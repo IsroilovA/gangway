@@ -32,8 +32,9 @@ let reached: string[];
 /** What crossed the wire, by path: the browser doesn't show what it was refused. */
 type Crossed = { readonly site: string; readonly withVisit: boolean; readonly cookies: string; status?: number };
 const crossed = new Map<string, Crossed>();
-/** The cookies that a host got, by path. */
+/** The cookies that a host got, and as whom it was asked, by path. */
 const cookiesAt = new Map<string, string>();
+const askedAs = new Map<string, string>();
 
 /** Notes the requests and answers on one connection, which come in turn. */
 function note(near: Duplex, far: Duplex): void {
@@ -62,6 +63,7 @@ function answers(host: ScriptedHost, name: string, asked: string[]): void {
 		if (message?.type !== "connection_open" || message.kind !== "http") return;
 		const { method, path, headers } = message.request;
 		cookiesAt.set(path, headers.find(([header]) => header.toLowerCase() === "cookie")?.[1] ?? "");
+		askedAs.set(path, message.principal.kind);
 		asked.push(`${method} ${path}`);
 		const worker = path === "/sw.js";
 		host.answer(message.connection_id, 200, [["content-type", worker ? "text/javascript" : "text/html"]]);
@@ -204,6 +206,18 @@ describe("rule 4: a page of one Pi", () => {
 		expect(reached).toEqual([`GET ${PAGE_LOAD}?`]);
 		for (const path of ATTACKS)
 			expect(crossed.get(path), path).toMatchObject({ withVisit: true, status: path === PAGE_LOAD ? 200 : 403 });
+	});
+
+	it("calls another Pi's webhooks as nobody, although the owner's cookies go along", async () => {
+		reached.length = 0;
+		const folder = "/x/acme.doorbell";
+		await attack(page, hub.at("mac") + folder);
+		for (const path of ATTACKS) expect(crossed.get(folder + path), path).toMatchObject({ withVisit: true });
+		const asked = ATTACKS.filter((path) => ![PAGE_LOAD, "/socket"].includes(path)).map((path) => folder + path);
+		expect(asked.map((path) => [askedAs.get(path), cookiesAt.get(path)])).toEqual(asked.map(() => ["nobody", ""]));
+		// A page load is the owner's, as any link may be. Another Pi's page sees nothing of it.
+		expect(reached.map((each) => each.split(" ")[1]).sort()).toEqual([...asked, `${folder + PAGE_LOAD}?`].sort());
+		expect(crossed.get(`${folder}/socket`)?.status).toBe(403);
 	});
 
 	it("shows no other Pi in a frame", async () => {

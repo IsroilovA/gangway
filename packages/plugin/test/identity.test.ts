@@ -36,6 +36,11 @@ describe("rule 5: who asks", () => {
 		expect(heard({ kind: "joining", who: browser })).toEqual({ kind: "joining", provider, subject });
 	});
 
+	it("is nobody for someone the hub doesn't know", () => {
+		expect(heard({ kind: "nobody" })).toBeUndefined();
+		expect(heard({ kind: "nobody" }, [["x-gangway-principal", '{"kind":"owner"}']])).toBeUndefined();
+	});
+
 	it("is never what the browser says", () => {
 		const claims = [
 			["x-gangway-principal", '{"kind":"owner"}'],
@@ -59,17 +64,34 @@ describe("rule 5: who asks", () => {
 	});
 });
 
-describe("rule 10: whoever only joins, whatever the hub lets through,", () => {
+describe("rule 10: a stranger, whatever the hub lets through,", () => {
 	const asks = (principal: Principal, path: string, kind: "http" | "ws" = "http") =>
-		mayAsk({ principal, kind, request: { method: "GET", path, headers: [] } });
+		mayAsk(
+			{ principal, kind, request: { method: "GET", path, headers: [] } },
+			({ path }) => path === "/x/acme.doorbell/ring",
+		);
 
-	it("gets the invite page and nothing else, and no WebSocket there", () => {
+	it("who joins gets the invite page and nothing else, and no WebSocket there", () => {
 		const joining = { kind: "joining", who } as const;
 		expect(asks(joining, "/_pi-roam/invite/id.secret")).toBe(true);
 		expect(asks(joining, "/_pi-roam/invite/", "ws")).toBe(false);
-		for (const path of ["/", "/_pi-roam/ws", "/_pi-roam/sign-in/gangway/", "/_pi-roam/invite/../sign-in/gangway/"])
+		for (const path of [
+			"/",
+			"/x/acme.doorbell/ring",
+			"/_pi-roam/ws",
+			"/_pi-roam/sign-in/gangway/",
+			"/_pi-roam/invite/../sign-in/gangway/",
+		])
 			expect(asks(joining, path), path).toBe(false);
 		for (const principal of [{ kind: "owner" }, { kind: "guest", who }] as const)
 			expect(asks(principal, "/", "ws")).toBe(true);
+	});
+
+	it("whom the hub doesn't know gets webhooks and nothing else, and no WebSocket there", () => {
+		const nobody = { kind: "nobody" } as const;
+		expect(asks(nobody, "/x/acme.doorbell/ring")).toBe(true);
+		expect(asks(nobody, "/x/acme.doorbell/ring", "ws")).toBe(false);
+		for (const path of ["/", "/_pi-roam/invite/id.secret", "/x/acme.doorbell/secret"])
+			expect(asks(nobody, path), path).toBe(false);
 	});
 });

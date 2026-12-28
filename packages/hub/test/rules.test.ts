@@ -17,7 +17,7 @@ import { PAIRING_MS, Pairings } from "../src/features/hosts/pairings.ts";
 import { findFile, partOf, typeOf } from "../src/features/pages/rules.ts";
 import { answerHeaders, requestHeaders } from "../src/features/relay/headers.ts";
 import { provesEmail, refusalOf } from "../src/features/sign-in/gate.ts";
-import { mayOpen } from "../src/features/visits/rules.ts";
+import { mayCall, mayOpen } from "../src/features/visits/rules.ts";
 
 const owner: Person = { who: { by: "email", id: "owner@example.com" }, owner: true, session: "s" };
 const guest: Person = { who: { by: "email", id: "guest@example.com" }, owner: false, session: "g" };
@@ -246,6 +246,55 @@ describe("rule 10: who may open a host", () => {
 		["nobody a machine by a link", guest, vm, false, link, no],
 	])("%s", (_who, person, host, isGuest, path, verdict) => {
 		expect(mayOpen(person, host, isGuest, path)).toEqual(verdict);
+	});
+});
+
+describe("rule 10: who may call a webhook", () => {
+	const mac: Host = { id: "1", kind: "pi", name: "Mac", label: "mac" };
+	const here = "https://mac.example.com";
+	const load = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" };
+	const call = (
+		headers: Record<string, string> = {},
+		{ method = "POST", url = "/x/acme.doorbell/ring", host = mac } = {},
+	) => mayCall({ method, url, headers }, host, here)?.kind;
+
+	it("a program, whatever it has with it", () => {
+		for (const headers of [
+			{},
+			{ cookie: "__Host-visit=a.b" },
+			{ authorization: "Bearer x" },
+			{ "sec-fetch-site": "none" },
+		] as Record<string, string>[])
+			for (const method of ["POST", "GET", "HEAD", "PUT", "OPTIONS"])
+				expect(call(headers, { method })).toBe("nobody");
+	});
+
+	it("a page of another site, however it asks", () => {
+		for (const site of ["same-site", "cross-site"]) {
+			const elsewhere = { "sec-fetch-site": site, origin: "https://vps.example.com" };
+			expect(call({ ...elsewhere, "sec-fetch-mode": "no-cors" })).toBe("nobody");
+			// A form.
+			expect(call({ ...elsewhere, ...load })).toBe("nobody");
+			expect(call({ "sec-fetch-site": site, "sec-fetch-mode": "no-cors" }, { method: "GET" })).toBe("nobody");
+		}
+		expect(call({ origin: "null" })).toBe("nobody");
+	});
+
+	it("not the Pi's own page: it has to hear that its visit is over", () => {
+		expect(call({ origin: here })).toBeUndefined();
+		expect(call({ "sec-fetch-site": "same-origin" }, { method: "GET" })).toBeUndefined();
+	});
+
+	it("not a page load, which goes through the door", () => {
+		expect(call({ "sec-fetch-site": "cross-site", ...load }, { method: "GET" })).toBeUndefined();
+		expect(call({ ...load, "sec-fetch-dest": "iframe" }, { method: "GET" })).toBeUndefined();
+		expect(call({ accept: "text/html" }, { method: "GET" })).toBeUndefined();
+	});
+
+	it("nowhere else in a Pi, and not at a machine", () => {
+		for (const url of ["/", "/_pi-roam/ws", "/_pi-roam/invite/id.secret", "/x/../_pi-roam/ws"])
+			expect(call({}, { url }), url).toBeUndefined();
+		expect(call({}, { host: { ...mac, kind: "machine" } })).toBeUndefined();
 	});
 });
 

@@ -10,6 +10,7 @@ import {
 	GuestReport,
 	inviteAt,
 	isInvite,
+	isPluginRoute,
 	parsed,
 	parseHostMessage,
 	parseHubMessage,
@@ -69,7 +70,7 @@ describe("the hub's control message", () => {
 		expect(parseHubMessage(JSON.stringify(open))).toEqual(open);
 	});
 
-	it("opens nothing for no one, a guest it doesn't name, or someone of a kind we don't know", () => {
+	it("opens one for nobody it knows, and only if it says so; none for a guest it doesn't name, or someone of a kind we don't know", () => {
 		const by = (principal?: object) => parseHubMessage(JSON.stringify({ ...open, principal }));
 		const who = { by: "email", id: "guest@example.com" };
 		const admission = { by: "admission", id: "a".repeat(43) };
@@ -87,6 +88,7 @@ describe("the hub's control message", () => {
 		])
 			expect(by(none)).toBeUndefined();
 		expect(by({ kind: "admin", who })).toBeUndefined();
+		expect(by({ kind: "nobody" })).toEqual({ ...open, principal: { kind: "nobody" } });
 	});
 
 	it("says which computers there are", () => {
@@ -168,6 +170,30 @@ describe("Pi's invite page, all that someone who joins may ask for,", () => {
 		["/x/../_pi-roam/invite/", false],
 		["/?/_pi-roam/invite/", false],
 	])("%s: %s", (path, is) => expect(isInvite(path)).toBe(is));
+});
+
+describe("where plugins answer, and with them their webhooks,", () => {
+	it.each([
+		["/x/acme.doorbell/ring", true],
+		["/x/acme.doorbell/ring?at=/../..", true],
+		["/x/acme.doorbell/a/../ring", true],
+		["/x/", true],
+		["/x", false],
+		["/", false],
+		["/xy/acme.doorbell/ring", false],
+		["/X/acme.doorbell/ring", false],
+		["/%78/acme.doorbell/ring", false],
+		["//x/acme.doorbell/ring", false],
+		["//pi/x/acme.doorbell/ring", false],
+		["/?/x/acme.doorbell/ring", false],
+		["/_pi-roam/../x/acme.doorbell/ring", false],
+		["/x/..", false],
+		["/x/../_pi-roam/ws", false],
+		["/x/%2e%2E/_pi-roam/ws", false],
+		["/x/a/.%2e/../_pi-roam/ws", false],
+		["/x/..\\_pi-roam\\ws", false],
+		["/x\\acme.doorbell\\ring", false],
+	])("%s: %s", (path, is) => expect(isPluginRoute(path)).toBe(is));
 });
 
 it("the invite page behind a choice has the link's secret where no server reads it", () => {

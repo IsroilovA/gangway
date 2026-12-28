@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { WebSocket } from "ws";
 import { createFrontDoor } from "../src/core/front-door.ts";
 import { asPi, type HttpEvents, Link } from "../src/features/relay/link.ts";
+import { Relay } from "../src/features/relay/relay.ts";
 import { ADDRESS_HEADER, type Browser } from "./support/browser.ts";
 import { connectHost, ownerBrowser, type TestHub, testHub, visit } from "./support/hub.ts";
 import { closed, eventually, opened, ScriptedHost } from "./support/scripted-host.ts";
@@ -60,7 +61,12 @@ function quietLink({ reads = true } = {}) {
 	} as const;
 	const open = (who: string, stands = () => true) => {
 		const guest = { kind: "guest", who: { by: "email", id: `${who}@example.com` } } as const;
-		const principal = who === "owner" ? ({ kind: "owner" } as const) : guest;
+		const principal =
+			who === "owner" || who === "nobody"
+				? ({ kind: who } as const)
+				: who === "joining"
+					? ({ ...guest, kind: who } as const)
+					: guest;
 		return link.openHttp({ ...opening, principal }, { who, stands }, events);
 	};
 	return {
@@ -88,6 +94,57 @@ describe("channels", () => {
 		expect(taken("erin", 1)).toBe(0);
 		expect(taken("owner", 200)).toBe(128);
 		end();
+	});
+
+	it("rule 9: all who call a webhook have no more than one person, and strangers little of each on its way", () => {
+		const { open, end } = quietLink();
+		const windows = Array.from({ length: 200 }, () => open("nobody")?.window).filter(Boolean);
+		expect(windows).toEqual(Array(128).fill(16 * 1024));
+		expect(open("joining")?.window).toBe(16 * 1024);
+		// None of the sixteen large ones is gone.
+		const others = ["owner", "anna"].flatMap((who) => Array.from({ length: 10 }, () => open(who)?.window));
+		expect(others).toEqual([...Array(16).fill(1024 * 1024), ...Array(4).fill(256 * 1024)]);
+		end();
+	});
+
+	it("rule 9: that wait for a host on its way back are so many, and never all strangers'", async () => {
+		const relay = new Relay({ log: { info: () => {}, failed: () => {} }, onTurned: () => {} });
+		const opening = { principal: { kind: "nobody" }, request: { method: "GET", path: "/", headers: [] } } as const;
+		const exchange = { request: { method: "GET", headers: {} }, response: {} } as never;
+		/** How many of `count` requests are told at once that the host is offline. */
+		const refused = async (who: string, count: number) => {
+			let told = 0;
+			for (let each = 0; each < count; each++)
+				void relay.carry("host", { opening, holder: { who, stands: () => true } }, exchange, () => told++);
+			await new Promise((resolve) => setImmediate(resolve));
+			return told;
+		};
+		expect(await refused("nobody", 1000)).toBe(872);
+		expect(await refused("joining", 1000)).toBe(872);
+		expect([await refused("owner", 100), await refused("anna", 100)]).toEqual([0, 0]);
+		expect(await refused("bob", 100)).toBe(44);
+	});
+
+	it("rule 9: of the owner's are one person's, at a Pi and at its dev servers", async () => {
+		const shop = `${hub.at("fwd--mac--shop")}/`;
+		const loading = owner.load(shop);
+		const { connection_id: page } = await host.opened("/");
+		host.answer(page);
+		host.end(page);
+		await loading;
+		let refused = 0;
+		const asking = [at("/pi"), `${shop}program`].flatMap((url) =>
+			Array.from({ length: 100 }, () => {
+				const sent = owner.start(url);
+				sent.on("response", ({ statusCode }) => {
+					if (statusCode === 503) refused++;
+				});
+				sent.end();
+				return sent;
+			}),
+		);
+		await eventually(() => refused === 72);
+		for (const sent of asking) sent.destroy();
 	});
 
 	it("rule 10: end for a holder the hub can't ask about", () => {

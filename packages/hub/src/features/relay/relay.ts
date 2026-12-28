@@ -1,6 +1,5 @@
 // Every host that is connected now, and the way to each. In memory only: a host is online while its link is here.
 
-import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { CLOSE, type PiTold, REPLACED, RequestHead } from "@gangway/protocol";
 import type { WebSocket } from "ws";
@@ -26,6 +25,11 @@ const BACK_MS = 10_000;
 const PAGE_BACK_MS = 2_000;
 /** How many may wait for one host: each holds the start of its body in this hub. */
 const WAITING_MAX = 512;
+/** And how many of them are one person's, or all strangers' of a kind: no more than they may have open. */
+const WAITING_MAX_EACH = 128;
+
+/** Someone who waits for a host. `go`: it came, or they waited long enough. */
+type Waiting = { readonly host: string; readonly who: string; readonly go: () => void };
 
 type Parts = {
 	readonly log: Log;
@@ -40,8 +44,7 @@ export class Relay {
 	/** When each host left. One that isn't here was last seen before the hub started. */
 	readonly #left = new Map<string, number>();
 	readonly #started = Date.now();
-	/** Tells that a host came, by its id. */
-	readonly #came = new EventEmitter().setMaxListeners(0);
+	readonly #waiting = new Set<Waiting>();
 
 	constructor({ log, onTurned }: Parts) {
 		this.#log = log;
@@ -66,7 +69,7 @@ export class Relay {
 		const before = this.#links.get(host);
 		this.#links.set(host, link);
 		before?.close(CLOSE.replaced, REPLACED);
-		this.#came.emit(host);
+		for (const each of this.#waiting) if (each.host === host) each.go();
 		this.#onTurned(host);
 	}
 
@@ -117,14 +120,18 @@ export class Relay {
 	/** The link of a host that isn't here, if it comes within `patience` and `holder` may still have it then. */
 	async #back(host: string, holder: Holder, patience: number): Promise<Link | undefined> {
 		const wait = Math.min((this.#left.get(host) ?? this.#started) + BACK_MS - Date.now(), patience);
-		if (wait <= 0 || this.#came.listenerCount(host) >= WAITING_MAX) return undefined;
-		const { promise, resolve } = Promise.withResolvers<void>();
-		this.#came.once(host, resolve);
+		if (wait <= 0) return undefined;
+		const all = [...this.#waiting].filter((each) => each.host === host);
+		const theirs = all.filter(({ who }) => who === holder.who);
+		if (all.length >= WAITING_MAX || theirs.length >= WAITING_MAX_EACH) return undefined;
+		const { promise, resolve: go } = Promise.withResolvers<void>();
+		const waiting: Waiting = { host, who: holder.who, go };
+		this.#waiting.add(waiting);
 		// A hub that stops waits for nobody.
-		const timer = setTimeout(resolve, wait).unref();
+		const timer = setTimeout(go, wait).unref();
 		await promise;
 		clearTimeout(timer);
-		this.#came.off(host, resolve);
+		this.#waiting.delete(waiting);
 		return stands(holder) ? this.#links.get(host) : undefined;
 	}
 

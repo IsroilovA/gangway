@@ -45,6 +45,15 @@ export type Holder = {
 	readonly stands: () => boolean;
 };
 
+/** Whoever only joins or calls a webhook may be anyone. */
+export const isStranger = ({ kind }: Principal): boolean => kind === "joining" || kind === "nobody";
+
+/** Whose a channel for `principal` is. All who join are one, and so are all who call a webhook: they take none from others. */
+export const holderOf = (principal: Principal, stands: Holder["stands"]): Holder => ({
+	who: principal.kind === "guest" ? principal.who.id : principal.kind,
+	stands,
+});
+
 type Closed = {
 	/** It is over, and not by our own `close`: the close code, or `undefined` when the whole link is gone. */
 	readonly closed: (code: number | undefined) => void;
@@ -102,6 +111,9 @@ const OPEN_MAX_EACH: Readonly<Record<Kind, number>> = { http: 128, ws: 64 };
 const WINDOW_LARGE_BYTES = 1024 * 1024;
 const LARGE_MAX = 16;
 
+/** For a stranger: they send little, and what a flood of them sends waits on the link before what others ask. */
+const WINDOW_SMALL_BYTES = 16 * 1024;
+
 /**
  * How many bytes may wait for a host that doesn't read, whatever they are: bodies, also of uploads given up since, and
  * the answers to its pings. A little more than the windows of all the requests one person can have.
@@ -146,7 +158,11 @@ export class Link {
 	/** `window`: how much of it may be on its way, each way. */
 	openHttp(opening: Opening, holder: Holder, events: HttpEvents): (Channel & { readonly window: number }) | undefined {
 		const large = [...this.#channels.values()].filter(({ window }) => window === WINDOW_LARGE_BYTES);
-		const window = large.length < LARGE_MAX ? WINDOW_LARGE_BYTES : WINDOW_BYTES;
+		const window = isStranger(opening.principal)
+			? WINDOW_SMALL_BYTES
+			: large.length < LARGE_MAX
+				? WINDOW_LARGE_BYTES
+				: WINDOW_BYTES;
 		const channel = this.#open("http", { ...opening, window }, holder, events);
 		return channel && { ...channel, window };
 	}

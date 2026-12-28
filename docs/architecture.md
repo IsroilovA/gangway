@@ -31,11 +31,12 @@ Pis and computers call out to the hub. They open no ports.
 | On a home screen | The hub is one app for all Pis, and shows the open one in a frame. In a browser's tab each Pi opens at its own address |
 | Computers without a Pi | With Pi's own `pi-env`, also beside one that is at Radius |
 | Published pages | A folder of files an agent sends. The hub keeps a copy, private or public |
+| Webhooks | Pi's own, at the Pi's own address: what a plugin marks `crossSite` is open to anyone. No list or switch of ours beside it. The plugin checks the secret, since only it knows the sender |
 | Hosting | Docker on a small server, behind a Cloudflare Tunnel. The hub itself assumes only what section 12 lists |
 | Releases | GitHub Actions, from `main` (section 12). Nobody's server is touched: its owner updates it there |
 
 **Not in it:** friends' Pis, extra owner accounts, models, billing, web search, backups, a merged list of all sessions, moving sessions between Pis, public
-addresses for dev servers.
+addresses for dev servers, storing webhooks or sending them again.
 
 ## 3. Words
 
@@ -44,6 +45,8 @@ addresses for dev servers.
 | **Owner** | You. The one email in the hub's settings |
 | **Guest** | Someone who joined a Pi: one of Pi's people, with a role there |
 | **Admission** | What a guest without an email is known by: a random id in a cookie at that Pi's address. It counts once the Pi names it |
+| **Webhook** | A route of a Pi's plugin that takes requests from anyone, as a home device or GitHub sends them |
+| **Nobody** | Whom the hub doesn't know. It carries them to webhooks alone |
 | **Machine** | A computer without a Pi, which runs `pi-env`. People read "computer" |
 | **Host** | Anything connected to the hub: a Pi or a machine |
 | **Link** | A host's open connection to the hub |
@@ -72,7 +75,7 @@ addresses for dev servers.
     the Pis on their links (section 8), to the hub's pages over a stream. A page's list is a route that says `watched`.
 - **Feature by feature, from screen to storage.** Each step ends with something you can use.
 - **Access is declared on the route** (`public`, `signed-in`, `owner`, `host`, `pi`) and checked in one place. A route without one doesn't compile. An address below the
-  domain has one rule instead: public, or a visit that stands. There the front door checks which page a WebSocket comes from.
+  domain has one rule instead: public, a visit that stands, or a Pi's webhook (section 7). There the front door checks which page a WebSocket comes from.
   The hub's own address has WebSockets for hosts alone.
 - **Each piece of data has one owner** (section 6). Everything else asks for it or follows it.
 - **Nothing is carried over from another version,** neither data nor messages. A feature states its tables as they are now, and a hub that finds others stops at its start and says so.
@@ -101,7 +104,7 @@ packages/
       hosts/          what is connected, pairing, credentials
       relay/          links and channels
       door/           coming in at an address that is only for some: tickets, cookies, and the page that asks how to join
-      visits/         opening a Pi: who may, and the list for the switcher
+      visits/         opening a Pi: who may, the list for the switcher, and webhooks
       guests/         whom each Pi lets in, as it last reported
       home/           the list of Pis
       app/            the hub on a home screen: a Pi in a frame
@@ -232,6 +235,22 @@ Each Pi has its own address, such as `mac.example.com`. Private pages and dev se
 - **Pi's service worker loads pages itself**, and they then arrive with `Sec-Fetch-Dest: empty`. The rule for page loads knows this.
 - Answers of a Pi are made `private`: a cache in front would serve them without a visit. They also get `frame-ancestors 'self' <the hub>` beside Pi's own policy.
 - A Pi connected under the name of one that was removed gets its address, and a browser that was in there keeps its visit, if that person may open the new one.
+
+### Calling a webhook
+
+A device or a service can't sign in. It asks at the Pi's own address, where Pi has the routes of its plugins: `https://mac.example.com/x/acme.doorbell/ring`.
+
+1. The hub carries a request below `/x/` that no visit counts for as **nobody's** (`mayCall` in `visits/rules.ts`).
+2. The Pi's plugin asks Pi's own router whether the route for this method and path is marked `crossSite`, anew each time. If not, it answers 401 and doesn't ask Pi. So a
+   route that isn't marked and one that isn't there look the same.
+3. Pi runs the route for nobody, and the plugin there checks the secret or the signature. It knows nothing of Gangway.
+
+- **`public` isn't enough.** Pi's plugins mark so what their own pages load before a sign-in, and never meant it for the internet.
+- **Body and headers arrive as they were sent,** as a signature needs it. Only what section 10, rule 5 names is dropped, and cookies.
+- **Another site's page is nobody too,** whatever cookies its browser sends along: it could call a webhook from anywhere, and gets no more by the visit.
+- **What isn't carried as nobody's:** a page load, which goes through the door (Pi's OAuth callback is one). What a Pi's own page asks: it needs the 401 to sign in again. WebSockets.
+- **Pi's OAuth callback is marked too,** so anyone can call it, as at Pi's local address. It takes only what belongs to a sign-in that is under way.
+- **A Pi that is off** answers 503, after the usual wait for one on its way back (section 8). Nothing is stored or sent again.
 
 ### Joining by an invite link
 
@@ -371,7 +390,8 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
 - Every channel is opened with who it is for, never with what the browser claims.
 - **Flow control:** neither side sends more than the other said it can take. A slow phone slows only its own download.
 - **The first 16 requests of a host may have 1 MB on the way,** all others 256 KB. Only that much moves in one round trip, so it is what a large file is held to on a long
-  way. More would be faster still there, but on a slow line every click waits behind it ([numbers](proofs/speed.md)).
+  way. More would be faster still there, but on a slow line every click waits behind it ([numbers](proofs/speed.md)). Those of whoever only joins
+  or calls a webhook have 16 KB and take none of the 16: what a flood of them sends waits on the link before all else.
 - **The hub tells each Pi its computers on the link:** the whole list when the link comes up and after each change, never the change alone. So whatever a Pi missed, the next link
   mends. A machine never gets it.
 - **The hub tells each Pi since when its people are signed in at the hub:** the owner, and everyone with an email whom the Pi named. Whole again, when the link comes up and after each
@@ -383,9 +403,9 @@ One WebSocket per host, opened by the host. `pi-env` speaks a fixed format (`pi-
   asked again then whether they may. A page load waits two seconds and then says that the host is offline: Pi's service worker shows an empty page after three. A Pi asks for a lost hub again after a quarter of a second, and every five seconds in the end. A silent link is given up after 30.
 - **A host that breaks the protocol loses its link** (1002, never the code for a removed host), and comes back afresh. Both ends log it without content. What only its answer
   to one request breaks costs that request alone: the plugin checks its answers with the hub's own check before they go.
-- **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back, 52
+- **Everything has an end:** 512 requests and 128 WebSockets for each host, 128 and 64 of them for one person, 512 waiting for one that is on its way back and 128 of them for one person, 52
   MB unsent on a link, 128 MB waiting for all WebSockets of a host, 120 seconds whenever it is the host's turn. The owner has their own 128 and 64 also
-  where guests took all of a host's. A request of someone who only joins ends after 30 seconds, whatever it is doing. A request counts until its browser has the
+  where guests took all of a host's. All who only join count as one person there, and all who call webhooks as another, 32 of theirs at once from one address. A request of either ends after 30 seconds, whatever it is doing, also when it was answered and still sends. A request counts until its browser has the
   whole answer: what nobody reads waits in the hub.
 - **What the hub sends of its own** (its pages' files, pi-env) is in memory once for all: whoever asks for much and reads nothing costs none.
 - A replaced link closes with exactly `Server host replaced`. pi-env knows it by this text alone.
@@ -445,19 +465,26 @@ A mistake here can give someone a shell on your computers. These are requirement
 3. Each Pi, dev server and the hub have their own origin. Cookies are `__Host-`, never for the parent domain. Only the hub's origin shows a Pi in a frame. Nobody shows
    the hub, a dev server or a published page in one. The hub's app hears only the page in its frame, by the origin the browser names, and gives a Pi
    nothing of another's.
-4. Pi addresses share a domain, so browsers treat them as related. Check `Origin` and `Sec-Fetch-Site`: a page of one Pi can't call another, or the hub.
+4. Pi addresses share a domain, so browsers treat them as related. Check `Origin` and `Sec-Fetch-Site`: a page of one Pi can't call another, or the hub. At another Pi's webhooks it is nobody.
    It can make one load a page, as any link can: into a tab, or into a frame that then stays empty. A request doesn't say whose frame it is for, so the answer does.
-5. The hub decides who someone is. Identity headers from a browser are always dropped.
+5. The hub decides who someone is. Identity headers from a browser are always dropped (`X-Forwarded-*`, `CF-*`, `X-Gangway-*` and their like).
 6. Removing a person, a host or a sign-in closes what is open, not only the next request. A Pi's own sign-ins end with those at the hub, also when it was away meanwhile. One of several
    devices that is signed out alone keeps the Pi's own until the older ones are gone too: it opens nothing without the hub, but may still get notifications, so a lost one needs
    **Sign out everywhere**.
 7. Tickets and codes are random, short-lived and single use. Codes typed by people have attempt limits.
 8. Host credentials are stored as hashes. Nothing secret or relayed goes to logs.
 9. Everything from outside is checked and bounded: sizes, counts, waiting times.
-10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:** a Pi's invite page, 60 requests a minute from one
-    address, where only a link's secret does anything. So they can learn whether a Pi or a private page of some name exists, and not what it is called now. All strangers together can take
-    no more of a Pi's channels than one person, each request for 30 seconds at most. So from one address nobody can keep others from joining, only from several at once, and nobody from
-    what they have. With an email of their own they also see the hub's list, which is empty.
+10. If the hub can't tell whether someone may enter, they may not. **What a stranger can reach, without proving anything:**
+    - **A Pi's invite page,** 60 requests a minute from one address, where only a link's secret does anything.
+    - **What a Pi's plugins mark as a webhook,** 300 requests a minute from one address and 32 at once. Whatever such a route does, anyone can have it do, unless the plugin checks a secret.
+      Nobody has no identity in Pi, no WebSocket and no dev server.
+
+    So they can learn whether a Pi or a private page of some name exists, whether that Pi is online and which webhooks it has, and not what it is called now. All who join can take no
+    more of a Pi's channels than one person, and all who call webhooks no more than another, each request for 30 seconds at most. So nobody is kept from what they have. From one address
+    nobody can keep others from joining or from a webhook, only from several at once.
+    A flood from many addresses can still slow a Pi on a thin line: each request brings up to 16 KB before the Pi refuses it. At 10 Mbit/s one address makes a click take
+    half a second.
+    With an email of their own they also see the hub's list, which is empty.
     **Guests can't lock the owner out:** a host's limits for all of its people don't hold for its owner.
     **A guest without an email** has what the Pi gave them, there and nowhere else. Their cookie is worth nothing at another address, altered, or once the Pi no longer names it. Whoever
     copies it is them, as with any sign-in.
@@ -552,6 +579,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 | On a home screen | Chrome as an installed app at 390 px: in, switching, Back, opening again, signing out, a sign-in that ended, an offline Pi. In Safari's engine once by hand, with a scripted Pi |
 | Notifications in the app | On, off and on again, two Pis, taps, signing out, a guest: with a small page that speaks the contract, and a stand-in for the push service. With Pager and Google's push service once by hand |
 | Published pages | An agent publishes, a stranger reads, it changes behind its link, moves to a name, and is gone after deleting |
+| Webhooks | The README's plugin with a right signature, wrong ones and none. Another gets what was sent, byte for byte. Unmarked, only public and unknown routes, another site's page with the owner's cookie, a flood |
 | Computers | The real pi-env: commands, files, a terminal, dev servers, the computer use plugin's driver, either end going away |
 
 **Not proven**
@@ -567,6 +595,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 - Controlling a screen. The remote desktop did show a Mac's screen through the hub.
 - Pi's invite links beside Radius with remote access on: with a plugin in Radius's place only. A link in a mail or chat app, whose browser may not be the one that keeps the
   sign-in, or the admission.
+- A webhook of a real sender, through Cloudflare. Its protection against bots may stop one.
 - A real Pi's download that runs while its guest is removed. Publishing from another machine than the Pi's own. A reader of a page who stalls for a minute.
 
 **Later, if wanted:** public dev servers, saved links to friends' Pis that open in a new tab, opening other Pis inside the Mac app.

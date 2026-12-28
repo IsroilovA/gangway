@@ -22,6 +22,11 @@ All from `@earendil-works/pi-roam`:
 - A guard "try only once per tab" leaves people on Pi's "Signed out" page the second time. So the script may try a few times in a short while.
 - **The browser asks for `/manifest.webmanifest` and the icons without cookies.** The hub must serve them without a visit. They are in the package, in `src/web/public`.
 
+## Webhooks
+
+`self.registry(Http).value.route(method, path)` (`/v1/server`) is the router Pi itself uses: the route with `public` and `crossSite`, `"bad_path"`, or `undefined`. It takes the path as
+`new URL` reads it, without its query, and changes when a plugin comes or goes. A route marked `crossSite` runs without a principal, whoever is signed in and whatever `Origin` says.
+
 ## Going around the hub gets nothing
 
 | Request at the Pi's local port | Answer |

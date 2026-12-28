@@ -201,26 +201,6 @@ describe("a host that", () => {
 		await host.connect();
 	});
 
-	it("just left is waited for by so many and no more", async () => {
-		host.link.terminate();
-		await eventually(async () => !(await isOnline()));
-		let refused = 0;
-		const asking = Array.from({ length: 600 }, () => {
-			const sent = owner.start(at("/crowd"), { method: "POST" });
-			sent.on("response", ({ statusCode }) => {
-				if (statusCode === 503) refused++;
-			});
-			sent.end();
-			return sent;
-		});
-		await eventually(() => refused === 88);
-		for (const sent of asking) sent.destroy();
-		await pause(100);
-		expect(refused).toBe(88);
-		await host.connect();
-		await stillWorks();
-	});
-
 	it("left a while ago is offline, at once", async () => {
 		host.link.terminate();
 		await eventually(async () => !(await isOnline()));
