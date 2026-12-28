@@ -35,10 +35,15 @@ export class Accounts {
 		);
 	}
 
-	/** Drops sign-ins that are over, or were begun and left. Better Auth does so only when someone comes back from a provider. */
-	forget(now: number): void {
-		for (const table of ["session", "verification"])
-			this.#database.run(`DELETE FROM ${table} WHERE expiresAt < ?`, new Date(now).toISOString());
+	/**
+	 * Drops sign-ins that are over, or were begun and left. Better Auth does so only when someone comes back from a provider.
+	 * Answers whether one ran out.
+	 */
+	forget(now: number): boolean {
+		const [ranOut = 0] = ["session", "verification"].map((table) =>
+			this.#database.run(`DELETE FROM ${table} WHERE expiresAt < ?`, new Date(now).toISOString()),
+		);
+		return ranOut > 0;
 	}
 
 	end(session: string): void {

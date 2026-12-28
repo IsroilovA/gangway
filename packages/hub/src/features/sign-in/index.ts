@@ -38,8 +38,8 @@ type Parts = {
 	readonly log: Log;
 	/** Whether a Pi lets this email in. */
 	readonly isGuest: (email: string) => boolean;
-	/** A sign-in ended: what was open with it has to close. */
-	readonly onEnded: () => void;
+	/** A sign-in began or ended: what was open with one that did has to close. */
+	readonly onChanged: () => void;
 };
 
 /** What a button of the sign-in page sends: the provider, and the page to go on to. */
@@ -49,7 +49,7 @@ const SESSION_COOKIE = "hub.session_token";
 
 const TRIES = { times: 20, perMs: 60_000 };
 
-export function createSignIn({ settings, database, log, isGuest, onEnded }: Parts): SignIn {
+export function createSignIn({ settings, database, log, isGuest, onChanged }: Parts): SignIn {
 	const options = {
 		database: database.raw,
 		hub: settings.hub,
@@ -82,7 +82,7 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 	/** Ends the sign-in this browser has, if any. It keeps the cookie, which opens nothing now: see `straightOn`. */
 	const forget = async (headers: IncomingHttpHeaders): Promise<void> => {
 		await auth.handler(asked("/sign-out", headers, {}));
-		onEnded();
+		onChanged();
 	};
 
 	/** Begins a sign-in: where at the provider to go, with the cookies to come back with. */
@@ -150,14 +150,15 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 		keep: (session) => accounts.keep(session, Date.now()),
 		signOut: (session) => {
 			accounts.end(session);
-			onEnded();
+			onChanged();
 		},
 		feature: {
 			pages: [{ path: SIGN_IN_PATH, access: "public", skip: { limit: TRIES, to: straightOn } }],
 			start: () => migrate(auth),
 			tidy: (now) => {
-				accounts.forget(now);
+				const ranOut = accounts.forget(now);
 				accounts.forgetStrangers(now, (email) => email === settings.owner || isGuest(email));
+				if (ranOut) onChanged();
 			},
 			routes: [
 				route({
@@ -225,7 +226,7 @@ export function createSignIn({ settings, database, log, isGuest, onEnded }: Part
 					access: "signed-in",
 					handle: ({ person }) => {
 						accounts.endAll(person.session);
-						onEnded();
+						onChanged();
 						return done;
 					},
 				}),

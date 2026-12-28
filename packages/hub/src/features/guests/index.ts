@@ -11,7 +11,7 @@ import { GUEST_TABLES, Guests } from "./guests.ts";
 type Parts = {
 	readonly database: Database;
 	/** A host reported: whoever it no longer names has to go. */
-	readonly onReported: () => void;
+	readonly onReported: (host: string) => void;
 };
 
 export function createGuests({ database, onReported }: Parts) {
@@ -26,7 +26,7 @@ export function createGuests({ database, onReported }: Parts) {
 				body: GuestReport,
 				handle: ({ host, body }) => {
 					guests.replace(host, body);
-					onReported();
+					onReported(host);
 					return done;
 				},
 			}),

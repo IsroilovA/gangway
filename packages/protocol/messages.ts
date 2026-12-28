@@ -101,12 +101,13 @@ const Response = object({
 	headers: Headers,
 });
 
-/** For a Pi alone, and for no channel. */
+// What a Pi alone is told, and for no channel.
+
 const MachinesTold = object({ version, type: one("machines"), machines: Machines });
 
 export type ChannelOpen = Checked<typeof Open>;
 export type ChannelResponse = Checked<typeof Response>;
-export type MachinesTold = Checked<typeof MachinesTold>;
+export type PiTold = Checked<typeof MachinesTold>;
 
 const HubMessage = either(Beat, either(Credit, either(Close, either(Open, MachinesTold))));
 export type HubMessage = Checked<typeof HubMessage>;

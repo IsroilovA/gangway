@@ -2,7 +2,7 @@
 
 import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { CLOSE, type MachinesTold, REPLACED, RequestHead } from "@gangway/protocol";
+import { CLOSE, type PiTold, REPLACED, RequestHead } from "@gangway/protocol";
 import type { WebSocket } from "ws";
 import type { Log } from "../../core/log.ts";
 import type { Upgrade } from "../../core/route.ts";
@@ -71,7 +71,7 @@ export class Relay {
 	}
 
 	/** Says something to a Pi that is for no channel. One that isn't here hears it when it comes (`onTurned`). */
-	tell(host: string, message: MachinesTold): void {
+	tell(host: string, message: PiTold): void {
 		this.#links.get(host)?.tell(message);
 	}
 

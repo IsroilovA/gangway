@@ -63,7 +63,7 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		database,
 		log,
 		isGuest: (email) => guests.isGuest(email),
-		onEnded: recheck,
+		onChanged: recheck,
 	});
 	const labels = new Labels(settings, () => parts.flatMap(({ site }) => site ?? []));
 	const { feature: hostsFeature, hosts } = createHosts({

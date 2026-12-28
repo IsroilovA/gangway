@@ -15,8 +15,8 @@ import {
 	HOST_CONTROL_MAX,
 	type HubMessage,
 	type MachineMessage,
-	type MachinesTold,
 	PI_ENV_OWNER,
+	type PiTold,
 	type Principal,
 	parseHostMessage,
 	WINDOW_BYTES,
@@ -183,7 +183,7 @@ export class Link {
 		return channel;
 	}
 
-	tell(message: MachinesTold): void {
+	tell(message: PiTold): void {
 		this.#say(message);
 	}
 
