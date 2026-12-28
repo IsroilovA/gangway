@@ -2,7 +2,7 @@
 
 Build it the way Pi's own plugins are built: when unsure, see how a built-in one does the same thing.
 
-`docs/plan.md` says how it works and why. Read the sections you work on, and correct them in the same commit when they are wrong.
+`docs/architecture.md` says how it works and why. Read the sections you work on, and correct them in the same commit when they are wrong.
 
 ## Rules
 

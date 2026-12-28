@@ -1,6 +1,6 @@
 # Work on it
 
-Read [`AGENTS.md`](../AGENTS.md) first: it has the rules, for people and agents alike. [The plan](plan.md) says how everything works and why, and [`proofs/`](proofs) how Pi and
+Read [`AGENTS.md`](../AGENTS.md) first: it has the rules, for people and agents alike. [The architecture](architecture.md) says how everything works and why, and [`proofs/`](proofs) how Pi and
 the sign-in library really behave.
 
 Start from the branch `dev`, and send pull requests there. `main` is what people install.

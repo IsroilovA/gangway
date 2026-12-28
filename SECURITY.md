@@ -7,4 +7,4 @@ Say what someone could do with it, and how to repeat it. Try it on your own hub 
 
 Fixes come with the next release, and only the newest one gets them.
 
-What Gangway protects, and what it accepts, is in [the plan](docs/plan.md#10-security). That whoever controls the hub controls its Pis is by design.
+What Gangway protects, and what it accepts, is in [the architecture](docs/architecture.md#10-security). That whoever controls the hub controls its Pis is by design.

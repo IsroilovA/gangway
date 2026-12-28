@@ -1,4 +1,4 @@
-// Rule 9 of the plan's section 10: what comes over a link is checked and bounded.
+// Rule 9 of section 10 of the architecture: what comes over a link is checked and bounded.
 
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";

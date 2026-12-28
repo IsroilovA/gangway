@@ -1,4 +1,4 @@
-# Gangway: plan
+# Gangway: architecture
 
 How it works, why it is that way, and what isn't proven. How Pi and Better Auth really behave is in `docs/proofs/`.
 

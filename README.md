@@ -55,7 +55,7 @@ Cloudflare if you use its tunnel. Treat that server like the key to your home.
 **Whoever may write to an agent can do what the agent can do,** on its computer and on every computer you added to the hub. Invite only people you would let do that.
 
 **It is new.** So far one hub runs on a real server, behind Cloudflare, with a Mac and a Linux server connected. Everything else is tested with real Pis in Chrome.
-Google's sign-in, Safari and Windows haven't been tried. [All that isn't proven yet](docs/plan.md#13-where-it-stands).
+Google's sign-in, Safari and Windows haven't been tried. [All that isn't proven yet](docs/architecture.md#13-where-it-stands).
 
 ## Try it on your computer
 

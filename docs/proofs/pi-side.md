@@ -2,7 +2,7 @@
 
 **A plugin can sign a relayed visitor in to Pi as the owner, on a normal page and without a second login. People who come by Pi's invite links are known to it by the
 email the hub names, sign in as themselves, and are out within a tenth of a second when removed.** Tried with Pi Roam 1.12.0 on macOS, on two temporary Pis behind a small proxy in the hub's place. What we do about it is
-in [the plan](../plan.md), section 7.
+in [the architecture](../architecture.md), section 7.
 
 ## Signing in without a second login
 
