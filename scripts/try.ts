@@ -5,24 +5,21 @@
 //   npm run try -- --port 4700     on another
 
 import { parseArgs } from "node:util";
+import { ownTemporaryFolder } from "./local/ends-with-this.ts";
 import { startStack } from "./local/stack.ts";
 
 // The sign-in service's, about using it for real.
 console.info = console.warn = () => {};
 
 const { port } = parseArgs({ options: { port: { type: "string", default: "4600" } } }).values;
-const stopping = new AbortController();
-const asked = new Promise<void>((resolve) => stopping.signal.addEventListener("abort", () => resolve()));
-// Ctrl-C, a polite kill, and the terminal closing.
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stopping.abort());
+const end = ownTemporaryFolder();
+const asked = new Promise<void>((resolve) => {
+	// Ctrl-C, a polite kill, and the terminal closing.
+	for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => resolve());
+});
 
-try {
-	const stack = await startStack({
-		names: ["try", "try-two"],
-		port: Number(port),
-		say: (line) => console.log(line),
-		signal: stopping.signal,
-	});
+async function show(): Promise<void> {
+	const stack = await startStack({ names: ["try", "try-two"], port: Number(port), say: (line) => console.log(line) });
 	const [first, second] = stack.pis;
 	console.log(`
 The hub:      ${stack.hub}
@@ -46,15 +43,16 @@ The agent is a script. It knows "publish a page", "publish a public page", "publ
 
 Ctrl-C stops and removes everything.
 `);
-	await Promise.race([asked, ...stack.programs().map(({ gone }) => gone)]);
-	if (!stopping.signal.aborted) {
-		console.error("One of the programs stopped by itself.");
-		process.exitCode = 1;
-	}
-	console.log("\nStopping, and removing everything…");
-	await stack.stop();
+	await Promise.race(stack.programs().map(({ gone }) => gone));
+	throw new Error("One of the programs stopped by itself.");
+}
+
+try {
+	await Promise.race([asked, show()]);
 } catch (error) {
 	console.error(error instanceof Error ? error.message : error);
 	process.exitCode = 1;
 }
+console.log("\nStopping, and removing everything…");
+await end();
 process.exit();

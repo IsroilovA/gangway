@@ -105,7 +105,7 @@ beforeAll(async () => {
 afterAll(async () => {
 	await agent?.close(context);
 	await pi?.stop();
-	await computer?.remove();
+	await computer?.stop();
 	await hub?.stop();
 });
 

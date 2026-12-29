@@ -2,7 +2,7 @@
 // anything else by that way.
 
 import { createHash, createHmac, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -47,7 +47,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await browser?.close();
 	await stack?.stop();
-	if (example !== undefined) rmSync(example, { recursive: true, force: true });
 });
 
 type Answer = { readonly status: number; readonly headers: object; readonly body: string };

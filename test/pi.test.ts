@@ -2,7 +2,7 @@
 // their computers do to it. One story: each step goes on from the one before.
 
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,7 +35,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await browser?.close();
 	await stack?.stop();
-	if (files !== undefined) rmSync(files, { recursive: true, force: true });
 });
 
 /** Says `text` in the open session, and waits for the scripted model's answer. */

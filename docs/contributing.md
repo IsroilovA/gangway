@@ -18,7 +18,7 @@ npm run test:pi    # with real temporary Pis and Chrome, three minutes
 
 `npm run test:pi` needs openssl and internet. `CHROMIUM_BIN` names another browser than Chrome.
 
-For the plugin alone, `node scripts/dev-pi.mjs .` starts one temporary Pi and applies each change you save ([more](proofs/install.md#during-development)).
+For the plugin alone, `node scripts/dev-pi.mjs` starts one temporary Pi and applies each change you save ([more](proofs/install.md#during-development)).
 
 ## Release it
 

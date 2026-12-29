@@ -3,7 +3,7 @@
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +36,7 @@ export type Stack = {
 	readonly programs: () => readonly Program[];
 	readonly startHub: () => Promise<void>;
 	readonly stopHub: () => Promise<void>;
-	/** Stops everything and removes what it wrote. */
+	/** Stops everything. What it wrote goes with the temporary folder. */
 	readonly stop: () => Promise<void>;
 };
 
@@ -48,8 +48,6 @@ type Options = {
 	readonly say: (line: string) => void;
 	/** A Git repository in GitHub's place: the Pis get the plugin from there, as people do, not from this folder. */
 	readonly github?: string;
-	/** Aborts the start. What had started by then is stopped. */
-	readonly signal?: AbortSignal;
 };
 
 /** Builds the hub's pages. Answers their folder. */
@@ -64,7 +62,7 @@ export function buildPages(): string {
 	return join(root, "packages/hub/dist");
 }
 
-export async function startStack({ names, port, say, github, signal }: Options): Promise<Stack> {
+export async function startStack({ names, port, say, github }: Options): Promise<Stack> {
 	const endings: (() => void | Promise<void>)[] = [];
 	const stop = async () => {
 		// The last first: what started later uses what was there.
@@ -93,14 +91,13 @@ export async function startStack({ names, port, say, github, signal }: Options):
 		const model = await startModel();
 		endings.push(model.stop);
 
-		const data = mkdtempSync(join(tmpdir(), "gangway-try-"));
-		endings.push(() => rmSync(data, { recursive: true, force: true }));
 		const env = {
 			PATH: process.env.PATH,
+			TMPDIR: tmpdir(),
 			HUB_URL: hub,
 			PI_DOMAIN: domain,
 			LISTEN: `127.0.0.1:${port}`,
-			DATA_FOLDER: data,
+			DATA_FOLDER: mkdtempSync(join(tmpdir(), "gangway-hub-")),
 			HUB_SECRET: randomBytes(32).toString("hex"),
 			OWNER_EMAIL: "owner@example.com",
 			SIGN_IN: "email",
@@ -116,12 +113,12 @@ export async function startStack({ names, port, say, github, signal }: Options):
 		};
 		const startHub = async () => {
 			hubProgram = run("packages/hub/src/main.ts", [], env);
-			await printed(hubProgram, "The hub is at", signal);
+			await printed(hubProgram, "The hub is at");
 		};
 		endings.push(stopHub);
 		await startHub();
 
-		say("Starting temporary Pis. The first time this fetches Pi Roam, about 400 MB…");
+		say("Starting temporary Pis…");
 		const started: Awaited<ReturnType<typeof startPi>>[] = [];
 		for (const name of names) started.push(await startPi(name, model.url));
 		return {
@@ -135,25 +132,23 @@ export async function startStack({ names, port, say, github, signal }: Options):
 	}
 
 	async function startPi(name: string, model: string): Promise<{ readonly pi: LocalPi; readonly program: Program }> {
-		// Another run beside this one has Pis of the same names.
-		const own = `${name}-${process.pid.toString(36)}`;
 		// A port of its own, so that it is at the same address after a restart.
 		const from = github === undefined ? [] : ["--github", github];
 		const program = run(
 			"scripts/dev-pi.mjs",
-			["--name", own, "--port", String(await freePort()), "--model", model, ...from, root],
+			["--name", name, "--port", String(await freePort()), "--model", model, ...from],
 			process.env,
 		);
 		endings.push(program.stop);
-		const said = await printed(program, "\nlog: ", signal);
+		const said = await printed(program, "\nlog: ");
 		const link = said.match(/http:\/\/\S+\/sign-in\/owner\/#\S+/g)?.at(-1);
 		if (link === undefined) throw new Error(`The Pi started without a link:\n${said}`);
 		const command = (...rest: string[]) => {
-			const args = [join(root, "scripts/dev-pi.mjs"), "--name", own, "pi", ...rest];
+			const args = [join(root, "scripts/dev-pi.mjs"), "--name", name, "pi", ...rest];
 			const { status } = spawnSync(process.execPath, args, { stdio: "ignore" });
 			if (status !== 0) throw new Error(`pi-roam ${rest.join(" ")} failed`);
 		};
-		return { pi: { link, home: join(realpathSync(tmpdir()), `gangway-dev-${own}`), run: command }, program };
+		return { pi: { link, home: join(realpathSync(tmpdir()), `gangway-dev-${name}`), run: command }, program };
 	}
 }
 
@@ -162,8 +157,6 @@ function run(script: string, args: readonly string[], env: NodeJS.ProcessEnv): P
 		cwd: root,
 		env,
 		stdio: ["ignore", "pipe", "inherit"],
-		// A group of its own: Ctrl-C reaches only the program that started it, which ends all in order.
-		detached: true,
 	});
 	const gone = new Promise<void>((resolve) => child.once("exit", () => resolve()));
 	return {
@@ -177,7 +170,7 @@ function run(script: string, args: readonly string[], env: NodeJS.ProcessEnv): P
 }
 
 /** All that `program` printed until a line with `sign`. */
-function printed({ child, gone }: Program, sign: string, signal?: AbortSignal): Promise<string> {
+function printed({ child, gone }: Program, sign: string): Promise<string> {
 	return new Promise((resolve, reject) => {
 		let text = "";
 		child.stdout?.on("data", (chunk: Buffer) => {
@@ -185,6 +178,5 @@ function printed({ child, gone }: Program, sign: string, signal?: AbortSignal): 
 			if (text.includes(sign)) resolve(text);
 		});
 		void gone.then(() => reject(new Error(`It stopped before it was ready:\n${text}`)));
-		signal?.addEventListener("abort", () => reject(new Error("Stopped.")), { once: true });
 	});
 }

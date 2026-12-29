@@ -2,7 +2,7 @@
 // cookies of one Pi along with what a page of another asks. Here `*.example.com` leads to this computer, over https with a certificate made for the test.
 
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -92,7 +92,6 @@ beforeAll(async () => {
 		near.on("error", () => far.destroy());
 		far.on("error", () => near.destroy());
 	});
-	rmSync(folder, { recursive: true });
 	await new Promise<void>((resolve) => front.listen(port, "127.0.0.1", resolve));
 
 	provider = await startProvider(`https://hub.example.com:${port}/api/auth/callback/one`, {

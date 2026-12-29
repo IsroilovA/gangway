@@ -31,17 +31,17 @@ Pi fetches one commit and copies the **whole** repository, without `.git`. It re
 ## During development
 
 ```sh
-node scripts/dev-pi.mjs .                  # starts a temporary Pi, prints an owner link, watches. Ctrl-C stops and removes it
+node scripts/dev-pi.mjs                    # starts a temporary Pi, prints an owner link, watches. Ctrl-C stops and removes it
 node scripts/dev-pi.mjs pi login --link    # another link: each works once
 node scripts/dev-pi.mjs pi plugin list     # any pi-roam command
-node scripts/dev-pi.mjs --name two .       # a second one beside it (--name two also before "pi")
+node scripts/dev-pi.mjs --name two         # a second one beside it (--name two also before "pi")
 ```
 
 - By itself Pi only notices a change and waits for **Apply**. The script runs `pi-roam apply` when `packages/plugin` or `packages/protocol` changed. A syntax error is
   reported with file and line, and the next save mends it.
 - **Without a model no session starts, and without a session no worker code runs.** So the script gives it a model that never answers. Sending a message there shows errors.
-- It runs the Pi Roam version pinned in `devDependencies`, from a folder of its own. From the repository's `node_modules` Pi refuses: "holds a plugin folder".
-- Killed hard (`kill -9`), it leaves its Pi running. Its message at the next start says what to do.
+- It runs the Pi Roam in the repository's `node_modules`. Pi refuses a folder that the running Pi Roam is in ("holds a plugin folder"), so it gets a copy of the plugin,
+  the protocol and `package.json`, made anew before each apply. In a folder of links to them Pi finds no plugin.
 - **Open a Pi at `localhost` or `127.0.0.1`.** It answers "Forbidden" at `anything.localhost`. The hub can use such names.
 
 ## Not proven

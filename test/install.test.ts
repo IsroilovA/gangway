@@ -2,7 +2,7 @@
 // It tries what is committed.
 
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +29,6 @@ beforeAll(async () => {
 afterAll(async () => {
 	await browser?.close();
 	await stack?.stop();
-	if (github !== undefined) rmSync(github, { recursive: true, force: true });
 });
 
 it("loads on a Pi, in its server, its pages and a session", async () => {
@@ -61,13 +60,9 @@ it("is updated while it runs", () => {
 	const work = mkdtempSync(join(realpathSync(tmpdir()), "gangway-newer-"));
 	const git = (...args: string[]) =>
 		execFileSync("git", ["-c", "user.name=x", "-c", "user.email=x@example.com", ...args], { cwd: work });
-	try {
-		git("clone", "--quiet", `file://${github}`, ".");
-		appendFileSync(join(work, "packages/plugin/people/guests.ts"), "\nexport const newer = true;\n");
-		git("commit", "--quiet", "--all", "--message", "newer");
-		git("push", "--quiet", "origin", "HEAD");
-		stack.pis[0]?.run("plugin", "update", PLUGIN);
-	} finally {
-		rmSync(work, { recursive: true, force: true });
-	}
+	git("clone", "--quiet", `file://${github}`, ".");
+	appendFileSync(join(work, "packages/plugin/people/guests.ts"), "\nexport const newer = true;\n");
+	git("commit", "--quiet", "--all", "--message", "newer");
+	git("push", "--quiet", "origin", "HEAD");
+	stack.pis[0]?.run("plugin", "update", PLUGIN);
 });

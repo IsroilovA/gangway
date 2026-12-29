@@ -68,8 +68,7 @@ npm install --ignore-scripts
 npm run try
 ```
 
-It starts a hub and two temporary Pis, and prints what to open. Your own Pi isn't touched, and Ctrl-C removes everything but Pi Roam itself: about 400 MB, kept in
-your temporary folder for the next time.
+It starts a hub and two temporary Pis, and prints what to open. Your own Pi isn't touched, and Ctrl-C removes everything.
 
 ## Run your own
 

@@ -604,6 +604,9 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 
 **Never touch a Pi that someone uses, or its data.** Test Pis are temporary ones.
 
+**Nothing outlives a run,** also one that is killed. `scripts/local/ends-with-this.ts` gives it a temporary folder of its own, and starts a program that waits for its end:
+then it ends what has its HOME or TMPDIR in there, and removes the folder. So tests don't remove what they write.
+
 - **Rules** (who may enter, who may open, which origin may call): plain tests with every case.
 - **The connection:** the hub against a scripted host that misbehaves: too fast, too large, silent, gone halfway. The plugin's end against a scripted Pi.
 - **Time:** what ends by time runs on a clock of the test's own.

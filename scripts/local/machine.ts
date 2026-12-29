@@ -2,7 +2,7 @@
 // go away and come back. What the command itself does, the hub's `machines.test.ts` tries.
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,8 +14,6 @@ export type LocalMachine = {
 	readonly stop: () => Promise<void>;
 	/** What pi-env answers to a command: `status`, `uninstall`. */
 	readonly piEnv: (...command: string[]) => Promise<string>;
-	/** Stops it and removes what it wrote. */
-	readonly remove: () => Promise<void>;
 };
 
 /** Adds one with `command`, as the hub shows it. Rejects with what the command said when it fails. */
@@ -53,24 +51,12 @@ export async function addMachine(command: string): Promise<LocalMachine> {
 	const start = () => {
 		agent = spawn(piEnvAt, ["agent", "--state", state], { env, cwd: home, stdio: "ignore" });
 	};
-	const remove = async () => {
-		await stop();
-		// Terminals outlive the agent.
-		await run("pkill", ["-f", `^${piEnvAt} hold `]).catch(() => {});
-		// A shell that ends may still write its history.
-		rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
-	};
-	try {
-		const [, gateway = "", code = ""] =
-			/^curl -fsSL (\S+)\/add-computer\.sh \| GANGWAY_CODE=(\S+) sh$/.exec(command) ?? [];
-		const program = await fetch(`${gateway}/pi-env/${process.platform}-${process.arch}`);
-		if (!program.ok) throw new Error(`The hub gave no pi-env: ${program.status}`);
-		writeFileSync(piEnvAt, new Uint8Array(await program.arrayBuffer()), { mode: 0o755 });
-		await piEnv("enroll", "--gateway", gateway, "--code", code);
-	} catch (error) {
-		await remove();
-		throw error;
-	}
+	const [, gateway = "", code = ""] =
+		/^curl -fsSL (\S+)\/add-computer\.sh \| GANGWAY_CODE=(\S+) sh$/.exec(command) ?? [];
+	const program = await fetch(`${gateway}/pi-env/${process.platform}-${process.arch}`);
+	if (!program.ok) throw new Error(`The hub gave no pi-env: ${program.status}`);
+	writeFileSync(piEnvAt, new Uint8Array(await program.arrayBuffer()), { mode: 0o755 });
+	await piEnv("enroll", "--gateway", gateway, "--code", code);
 	start();
-	return { home, start, stop, piEnv, remove };
+	return { home, start, stop, piEnv };
 }

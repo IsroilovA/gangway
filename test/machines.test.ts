@@ -40,7 +40,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	await browser?.close();
-	await machine?.remove();
+	await machine?.stop();
 	await stack?.stop();
 });
 
