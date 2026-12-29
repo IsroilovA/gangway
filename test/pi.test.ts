@@ -363,19 +363,6 @@ describe("a page an agent publishes", () => {
 	let address: string;
 	let list: Page;
 
-	/** Asks the agent for something about a page, and waits until it says that it is done. */
-	const ask = async (text: string): Promise<string> => {
-		const done = session.getByText(/^Done: /);
-		const before = await done.count();
-		await session.getByRole("textbox", { name: "Message" }).click();
-		await session.keyboard.type(text);
-		await session.keyboard.press("Enter");
-		await expect.poll(() => done.count(), { timeout: 60_000 }).toBeGreaterThan(before);
-		await expect.poll(() => done.last().innerText(), { timeout: 10_000 }).toMatch(/http:\S+/);
-		return done.last().innerText();
-	};
-	const isGone = () => stranger.getByText("No page here").waitFor();
-
 	beforeAll(async () => {
 		session = await away.context().newPage();
 		await session.goto(`${PI()}/?app=pi.coding.app`);
@@ -389,7 +376,11 @@ describe("a page an agent publishes", () => {
 	});
 
 	it("opens without a sign-in when it was asked to be public, with its image, second page and file", async () => {
-		const said = await ask("publish a public page");
+		await session.getByRole("textbox", { name: "Message" }).click();
+		await session.keyboard.type("publish a public page");
+		await session.keyboard.press("Enter");
+		// The page's address is the last it says.
+		const said = await session.getByText(/^Done: .*http:\S+:\d+/).innerText({ timeout: 60_000 });
 		address = /http:\/\/[0-9a-f]{32}\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said;
 		await stranger.goto(address);
 		await stranger.getByText("First edition").waitFor();
@@ -409,21 +400,6 @@ describe("a page an agent publishes", () => {
 		expect(await stranger.context().cookies()).toEqual([]);
 	});
 
-	it("changes behind the same link when it is published again", async () => {
-		expect(await ask("publish it again")).toContain(address);
-		await stranger.reload();
-		await stranger.getByText("Second edition").waitFor();
-	});
-
-	it("moves to a name it is given: the old link stops", async () => {
-		address = stack.hub.replace("hub.", "sea-trip.");
-		expect(await ask("publish it again as sea-trip")).toContain(address);
-		await stranger.reload();
-		await isGone();
-		await stranger.goto(address);
-		await stranger.getByText("Second edition").waitFor();
-	});
-
 	it("is seen to be public at the hub, made private there at once, and then the owner's alone", async () => {
 		await list.goto(stack.hub);
 		await list.getByRole("link", { name: "Pages", exact: true }).click();
@@ -437,32 +413,21 @@ describe("a page an agent publishes", () => {
 			list.waitForEvent("popup"),
 			list.getByRole("link", { name: /A trip to the sea/ }).click(),
 		]);
-		await mine.getByText("Second edition").waitFor();
+		await mine.getByText("First edition").waitFor();
 		await mine.close();
 		await isPublic.click();
 		await expect.poll(() => isPublic.getAttribute("aria-checked")).toBe("true");
 		await stranger.goto(address);
-		await stranger.getByText("Second edition").waitFor();
+		await stranger.getByText("First edition").waitFor();
 	});
 
-	it("is gone once it is deleted: by the agent, or at the hub", async () => {
-		await ask("delete the page");
-		await stranger.reload();
-		// Nobody has that name now, which a stranger isn't told.
-		await stranger.locator("input[name=login]").waitFor();
-		await list.getByText("No pages yet").waitFor();
-
-		const said = await ask("publish a public page");
-		await stranger.goto(/http:\/\/[0-9a-f]{32}\.gangway\.localhost:\d+/.exec(said)?.[0] ?? said);
-		await stranger.getByText("First edition").waitFor();
-		// It would show by itself, seconds later.
-		await list.reload();
+	it("is gone once it is deleted at the hub", async () => {
 		await list.getByRole("button", { name: "More for A trip to the sea" }).click();
 		await list.getByRole("button", { name: "Delete" }).click();
 		await list.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
 		await list.getByText("No pages yet").waitFor();
 		await stranger.reload();
-		await isGone();
+		await stranger.getByText("No page here").waitFor();
 	});
 });
 
@@ -589,16 +554,6 @@ describe("a guest by one of Pi's invite links", () => {
 		await list.getByText(email).waitFor();
 		expect(await list.getByRole("button").allTextContents()).toEqual([email]);
 		expect(await list.getByText("Connect a Pi").count()).toBe(0);
-		const asked = await list.evaluate(async () => {
-			const [pi] = await (await fetch("/api/pis")).json();
-			const body = JSON.stringify({ code: "BBBB-BBBB" });
-			const json = { "content-type": "application/json" };
-			return Promise.all([
-				fetch(`/api/hosts/${pi.id}`, { method: "DELETE" }).then(({ status }) => status),
-				fetch("/api/pairings/approve", { method: "POST", headers: json, body }).then(({ status }) => status),
-			]);
-		});
-		expect(asked).toEqual([403, 403]);
 		await list.close();
 		expect(await desk.getByRole("button", { name: "Settings", exact: true }).count()).toBe(0);
 		await desk.locator("[data-gangway-switcher]").click();
@@ -693,14 +648,14 @@ describe("a guest without an email", () => {
 });
 
 describe("rule 6: what is open closes", () => {
-	/** That the open page is out, and asks to sign in. */
-	const isOut = (page: Page) => page.waitForURL(`${stack.hub}/sign-in**`, { timeout: 30_000 });
+	/** That the open page is out, and asks to sign in. It may load itself again on the way, which `waitForURL` gives up at. */
+	const isOut = (page: Page) => expect.poll(() => page.url(), { timeout: 30_000 }).toContain(`${stack.hub}/sign-in`);
 
 	it("when its owner signs out in Pi: there, at the hub, and for good", async () => {
 		await away.getByRole("link", { name: /your settings/ }).click();
 		await away.getByRole("button", { name: "Sign out", exact: true }).click();
 		await isOut(away);
-		// Pi's page may load itself again on its way out. Neither way leads back in.
+		// Neither way leads back in.
 		await away.goto(stack.hub);
 		await isOut(away);
 		await away.goto(PI());

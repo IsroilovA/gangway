@@ -3,7 +3,6 @@
 
 import { SIGN_IN_ROUTE } from "@gangway/protocol";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appAt, shownAt } from "../src/features/app/contract.ts";
 import { saidIn } from "../src/features/app/web/bridge.ts";
 import { Browser } from "./support/browser.ts";
 import { connectHost, onceGivenUp, ownerBrowser, type TestHub, testHub } from "./support/hub.ts";
@@ -69,14 +68,6 @@ describe("a home screen gets, without cookies,", () => {
 });
 
 describe("the hub's frame", () => {
-	it("is on one page, and shows addresses below the domain alone", async () => {
-		const app = await owner.load(url("/app"));
-		expect(app.url).toBe(url("/app"));
-		expect(policyOf(app)).toContain(`frame-src ${hub.at("*")}`);
-		expect(policyOf(app)).toContain("frame-ancestors 'none'");
-		expect(policyOf(await owner.load(url("/")))).not.toContain("frame-src");
-	});
-
 	it("is a way into a Pi as a tab is, for the hub alone to show", async () => {
 		const browser = await ownerBrowser(hub);
 		const loading = browser.load(`${hub.at("mac")}/w/a`, INTO_FRAME);
@@ -138,12 +129,6 @@ describe("the hub's frame", () => {
 });
 
 describe("the app's page", () => {
-	it("finds the address it is to show in its own", () => {
-		const address = "https://mac.example.com";
-		expect(shownAt(new URL(appAt(address), hub.settings.hub).search)).toBe(address);
-		expect(shownAt("")).toBeNull();
-	});
-
 	it("hears from Pi's bridge what it uses, and nothing that isn't as it should be", () => {
 		const said = (message: object, channel = "pi-host") => saidIn({ channel, message });
 		const hello = { kind: "hello", version: 1, appearance: "dark" };

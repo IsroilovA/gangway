@@ -402,10 +402,10 @@ describe("rule 9: what comes from outside is bounded", () => {
 
 describe("the hub's own pages", () => {
 	it("run only the hub's code, in no frame, and say nothing to other sites", async () => {
-		const { headers } = await owner.load(url("/"));
-		const policy = String(headers["content-security-policy"]);
-		for (const rule of ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'", "form-action 'none'"])
-			expect(policy).toContain(rule);
+		const [{ headers }, app] = [await owner.load(url("/")), await owner.load(url("/app"))];
+		for (const page of [headers, app.headers])
+			for (const rule of ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'", "form-action 'none'"])
+				expect(page["content-security-policy"]).toContain(rule);
 		expect(headers["x-content-type-options"]).toBe("nosniff");
 		expect(headers["referrer-policy"]).toBe("same-origin");
 		expect(headers["cross-origin-opener-policy"]).toBe("same-origin");

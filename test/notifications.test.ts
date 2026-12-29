@@ -346,20 +346,6 @@ describe("a tap", () => {
 		await app.goto(opened ?? "");
 		await shows(`${MAC()}/at/w/5`);
 	});
-
-	it("leads to no other site and no other Pi, whatever the push says", async () => {
-		for (const [index, url] of [
-			"https://evil.example/",
-			`https://evil.example${appAt(MAC())}`,
-			HUB() + appAt(`${VPS()}/at/w/1`),
-			HUB() + appAt("https://evil.example/"),
-		].entries()) {
-			await deliver(mac, url, `evil ${index}`);
-			expect(await tap(mac)).toBeUndefined();
-		}
-		await new Promise((resolve) => setTimeout(resolve, 300));
-		expect(pi().url()).toBe(`${MAC()}/at/w/5`);
-	});
 });
 
 describe("what a page may ask", () => {

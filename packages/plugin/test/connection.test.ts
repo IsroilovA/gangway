@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { person, owner as piOwner } from "@earendil-works/pi-roam/v1/testing";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Browser } from "../../hub/test/support/browser.ts";
 import { ownerBrowser, post, type TestHub, testHub } from "../../hub/test/support/hub.ts";
 import { eventually } from "../../hub/test/support/scripted-host.ts";
@@ -26,13 +26,16 @@ let hub: TestHub;
 let owner: Browser;
 let pi: TestPi;
 
+beforeAll(async () => {
+	pi = await startPi();
+}, 60_000);
+afterAll(() => pi.stop());
 beforeEach(async () => {
 	hub = await testHub();
 	owner = await ownerBrowser(hub);
-	pi = await startPi();
 });
 afterEach(async () => {
-	await pi.stop();
+	await inPi(async (connection, ctx) => void (await connection.disconnect({}, ctx)));
 	await hub.stop();
 });
 
@@ -144,9 +147,27 @@ describe("connecting", () => {
 			expect(await as(await piOwner(server, BACKGROUND_CONTEXT))).toBeNull();
 		}, BACKGROUND_CONTEXT);
 	});
+
+	it("disconnecting through the hub itself comes to its end, although whoever asked is gone with the link", async () => {
+		await inPi(async (connection, ctx) => {
+			await connect(connection, ctx);
+			const page = new AbortController();
+			const asked = connection.disconnect({}, withAbortSignal(page.signal, ctx)).catch(() => {});
+			await reaches(connection, (now) => now.kind === "none", ctx);
+			page.abort();
+			await asked;
+			await eventually(async () => (await listed()).length === 0);
+		});
+	});
 });
 
 describe("a vault that fails", () => {
+	// A Pi that lost it once isn't as before.
+	beforeEach(async () => {
+		await pi.stop();
+		pi = await startPi();
+	});
+
 	it("costs the link until it is back, and never the membership", async () => {
 		await inPi(connect);
 		const unlock = lockVault();
@@ -182,17 +203,5 @@ describe("a vault that fails", () => {
 			await reaches(connection, (now) => now.kind === "none" && now.failed === "notKept", ctx);
 		});
 		unlock();
-	});
-});
-
-it("disconnecting through the hub itself comes to its end, although whoever asked is gone with the link", async () => {
-	await inPi(async (connection, ctx) => {
-		await connect(connection, ctx);
-		const page = new AbortController();
-		const asked = connection.disconnect({}, withAbortSignal(page.signal, ctx)).catch(() => {});
-		await reaches(connection, (now) => now.kind === "none", ctx);
-		page.abort();
-		await asked;
-		await eventually(async () => (await listed()).length === 0);
 	});
 });

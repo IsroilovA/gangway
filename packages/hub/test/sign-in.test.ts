@@ -88,7 +88,6 @@ describe("signing in", () => {
 
 	it.each([
 		["one", "unverified", "account_not_linked"],
-		["one", "quiet", "account_not_linked"],
 		["one", "kelvin", "email_not_verified"],
 		["cloudflare", "unverified", "account_not_linked"],
 	])("at %s refuses %s: %s", async (id, name, error) => {

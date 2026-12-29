@@ -578,7 +578,7 @@ processor, then the tag with a GitHub release. The tag is last and means "it is 
 | Several Pis | From one to the other in two taps at 390 px |
 | On a home screen | Chrome as an installed app at 390 px: in, switching, Back, opening again, signing out, a sign-in that ended, an offline Pi. In Safari's engine once by hand, with a scripted Pi |
 | Notifications in the app | On, off and on again, two Pis, taps, signing out, a guest: with a small page that speaks the contract, and a stand-in for the push service. With Pager and Google's push service once by hand |
-| Published pages | An agent publishes, a stranger reads, it changes behind its link, moves to a name, and is gone after deleting |
+| Published pages | An agent publishes, a stranger reads, its owner makes it private and deletes it. Changing it, moving it to a name and deleting it by the agent: in the plugin's own tests |
 | Webhooks | The README's plugin with a right signature, wrong ones and none. Another gets what was sent, byte for byte. Unmarked, only public and unknown routes, another site's page with the owner's cookie, a flood |
 | Computers | The real pi-env: commands, files, a terminal, dev servers, the computer use plugin's driver, either end going away |
 

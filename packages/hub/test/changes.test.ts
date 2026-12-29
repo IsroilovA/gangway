@@ -30,7 +30,7 @@ const rename = (host: ScriptedHost, name: string) =>
 	owner.ask(url(`/api/hosts/${host.id}`), { ...post({ name }), method: "PUT" });
 const remove = (host: ScriptedHost) => owner.ask(url(`/api/hosts/${host.id}`), { method: "DELETE" });
 /** Longer than changes are collected before they are told. */
-const aWhile = () => new Promise((resolve) => setTimeout(resolve, 500));
+const aWhile = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 /** The stream of a page `browser` has open. */
 async function listen(browser: Browser) {
@@ -112,9 +112,10 @@ describe("the owner's page", () => {
 		for (const [count, [what, act]] of steps.entries()) {
 			await act();
 			await eventually(() => page.changes() > count).catch(() => expect.fail(`not told: ${what}`));
-			await aWhile();
 			expect(page.changes(), what).toBe(count + 1);
 		}
+		await aWhile();
+		expect(page.changes()).toBe(steps.length);
 		page.leave();
 	});
 

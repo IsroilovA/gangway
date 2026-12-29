@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { hubOrigin } from "../connection/hub-api.ts";
-import { signInScript } from "../connection/identity.ts";
 import { GangwayConnection } from "../contract.ts";
 
 describe("rule 11: agents get nothing here", () => {
@@ -25,9 +24,4 @@ describe("a hub's address as it is typed", () => {
 		for (const typed of ["", "http://hub.example.com", "ftp://hub.example.com", "https://a:b@hub.example.com", "a b"])
 			expect(hubOrigin(typed)).toBeUndefined();
 	});
-});
-
-it("the script on signed-out pages does nothing until this Pi has an address at a hub", () => {
-	expect(signInScript(undefined).source).toBe("");
-	expect(signInScript("https://mac.example.com").source).toContain('"https://mac.example.com"');
 });

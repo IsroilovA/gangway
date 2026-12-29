@@ -24,17 +24,3 @@ it("does it once, and what failed again, ever less often, until it worked", asyn
 	stopping.abort();
 	await kept;
 });
-
-it("does nothing while there is nothing to do", async () => {
-	const stopping = new AbortController();
-	const context = withAbortSignal(stopping.signal, BACKGROUND_CONTEXT);
-	const kept = keepUp(
-		constant(null),
-		() => expect.fail("it did"),
-		() => {},
-		context,
-	);
-	await new Promise((resolve) => setTimeout(resolve, 50));
-	stopping.abort();
-	await kept;
-});

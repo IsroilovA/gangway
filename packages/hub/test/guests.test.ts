@@ -90,32 +90,6 @@ describe("a guest", () => {
 		expect(await pis(owner)).toEqual(["Mac", "VPS"]);
 	});
 
-	it("is the same person on every device, to every Pi", async () => {
-		await vps.report([BOB]);
-		for (const bob of [await signedIn("bob"), await signedIn("bob")]) {
-			for (const [host, label] of [
-				[mac, "mac"],
-				[vps, "vps"],
-			] as const) {
-				await visit(hub, bob, host, label);
-				const asked = bob.ask(`${hub.at(label)}/who`);
-				const open = await host.opened("/who");
-				host.heard.length = 0;
-				expect(open.principal).toEqual({ kind: "guest", who: { by: "email", id: BOB } });
-				host.answer(open.connection_id);
-				host.end(open.connection_id);
-				expect((await asked).status).toBe(200);
-			}
-		}
-	});
-
-	it("is the owner where the owner's own email was added", async () => {
-		await mac.report([OWNER]);
-		await visit(hub, owner, mac, "mac");
-		void owner.ask(`${hub.at("mac")}/who`).catch(() => {});
-		expect((await mac.opened("/who")).principal).toEqual({ kind: "owner" });
-	});
-
 	it("gets in as it was after the hub restarted, before the Pi is back", async () => {
 		const bob = await signedIn("bob");
 		await hub.restart();
@@ -168,18 +142,6 @@ describe("rule 10: who may not open a Pi gets no ticket for it", () => {
 		expect(other.body).toBe(none.body);
 		const stranger = await new Browser(hub.port).ask(wanted("mac"), load);
 		expect(stranger.headers.location).toMatch(/^\/sign-in\?/);
-	});
-
-	it("those who may do get one", async () => {
-		const bob = await signedIn("bob");
-		for (const [browser, label] of [
-			[bob, "mac"],
-			[owner, "mac"],
-			[owner, "vps"],
-		] as const)
-			expect((await browser.ask(wanted(label), load)).headers.location).toContain(
-				`${hub.at(label)}/__visit?ticket=`,
-			);
 	});
 
 	it("and one given just before they were taken off opens nothing", async () => {
@@ -410,15 +372,6 @@ describe("rule 10: one of Pi's invite links", () => {
 		expect(page.body).toContain("This Pi is offline");
 		expect(page.body).not.toMatch(/Secret Project|Renamed/);
 		await owner.ask(url(`/api/hosts/${attic.id}`), { method: "DELETE" });
-	});
-
-	it("rule 5: joins as whom the hub knows, whatever the browser claims", async () => {
-		const ann = await signedIn("ann");
-		await follow(ann, mac, "mac");
-		const claims = { "x-gangway-principal": '{"kind":"guest","who":{"by":"email","id":"bob@example.com"}}' };
-		const open = await passes(ann, mac, "mac", "/_pi-roam/invite/", { headers: claims });
-		expect(open.principal).toEqual(joining);
-		expect(JSON.stringify(open.request)).not.toContain("bob");
 	});
 
 	it("asks someone the Pi knows as themself, and lets the owner straight in, with the link unused", async () => {

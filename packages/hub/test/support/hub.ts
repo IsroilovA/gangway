@@ -103,9 +103,9 @@ export const post = (body?: unknown) => ({
 });
 
 /** The settings of a local provider `id`. */
-export const providerEnv = (id: string, discoveryUrl: string, more: Readonly<Record<string, string>> = {}) =>
+export const providerEnv = (id: string, discoveryUrl: string) =>
 	Object.fromEntries(
-		Object.entries({ CLIENT_ID: CLIENT.id, CLIENT_SECRET: CLIENT.secret, DISCOVERY_URL: discoveryUrl, ...more }).map(
+		Object.entries({ CLIENT_ID: CLIENT.id, CLIENT_SECRET: CLIENT.secret, DISCOVERY_URL: discoveryUrl }).map(
 			([name, value]) => [`SIGN_IN_${id.toUpperCase()}_${name}`, value],
 		),
 	);

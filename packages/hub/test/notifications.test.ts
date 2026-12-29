@@ -77,7 +77,9 @@ function started(pages: readonly boolean[] = []) {
 		},
 	};
 	const source = readFileSync(new URL("../src/features/app/web/notifications/worker.js", import.meta.url), "utf8");
-	runInNewContext(source, { self, URL, MessageChannel, setTimeout });
+	// Its wait for a page that takes no tap is over sooner here.
+	const soon = (act: () => void, ms: number) => setTimeout(act, ms / 20);
+	runInNewContext(source, { self, URL, MessageChannel, setTimeout: soon });
 	const send = async (name: string, event: object) => {
 		const waits: unknown[] = [];
 		handlers.get(name)?.({ ...event, waitUntil: (one: unknown) => waits.push(one) });

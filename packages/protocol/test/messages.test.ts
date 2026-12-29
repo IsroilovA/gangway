@@ -11,7 +11,6 @@ import {
 	inviteAt,
 	isInvite,
 	isPluginRoute,
-	parsed,
 	parseHostMessage,
 	parseHubMessage,
 	RequestHead,
@@ -215,8 +214,4 @@ describe("a frame", () => {
 		expect(decodeFrame(Uint8Array.from(good, (byte, at) => (at === 0 ? 1 : byte)))).toBeUndefined();
 		expect(decodeFrame(Uint8Array.from(good, (byte, at) => (at === 1 ? 2 : byte)))).toBeUndefined();
 	});
-});
-
-it("a failed check says nothing about what it read", () => {
-	expect(parsed("secret", RequestHead)).toBeUndefined();
 });

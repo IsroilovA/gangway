@@ -32,12 +32,12 @@ afterAll(() => hub.stop());
 
 const at = (path: string) => `${hub.at("mac")}${path}`;
 
-/** A link to a host that says nothing. `reads`: whether it takes what is sent. */
-function quietLink({ reads = true } = {}) {
+/** A link to a host that says nothing. `reads`: whether it takes what is sent. `unread`: how much it left already. */
+function quietLink({ reads = true, unread = 0 } = {}) {
 	let cutOff = false;
 	const socket = Object.assign(new EventEmitter(), {
 		readyState: 1,
-		bufferedAmount: 0,
+		bufferedAmount: unread,
 		send: (message: string | Uint8Array) => {
 			if (!reads) socket.bufferedAmount += message.length;
 		},
@@ -161,9 +161,9 @@ describe("channels", () => {
 
 describe("a host that", () => {
 	it("asks without end and never reads loses its link", () => {
-		const deaf = quietLink({ reads: false });
+		const deaf = quietLink({ reads: false, unread: 52 * 1024 * 1024 - 100_000 });
 		expect(deaf.pings(1_000)).toBe(false);
-		expect(deaf.pings(2_100_000)).toBe(true);
+		expect(deaf.pings(10_000)).toBe(true);
 		deaf.end();
 		// Uploads that were started and dropped: their windows are free again, their bytes are still here.
 		const full = quietLink({ reads: false });

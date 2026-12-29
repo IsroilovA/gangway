@@ -329,7 +329,7 @@ describe("a WebSocket", () => {
 });
 
 describe("the link", () => {
-	it("brings the hub's computers when it comes up, also what changed while it was down", async () => {
+	it("brings the hub's computers when it comes up, and again after the hub restarted", async () => {
 		await eventually(() => told.length > 0);
 		expect(told.at(-1)).toEqual([]);
 		const { id } = await addComputer(hub, owner, "Attic");
@@ -337,13 +337,8 @@ describe("the link", () => {
 		const before = told.length;
 		await hub.restart();
 		await eventually(() => told.length > before);
+		expect(seen.slice(-2)).toEqual(["offline", "online"]);
 		expect(told.at(-1)).toEqual([{ id, name: "Attic" }]);
-	});
-
-	it("comes back after the hub restarted, and says so", async () => {
-		await hub.restart();
-		await eventually(() => seen.at(-1) === "online" && seen.at(-2) === "offline");
-		expect((await owner.ask(at("/"))).body).toBe("Pi");
 	});
 
 	it("steps back for a copy of this Pi, and returns once that leaves", async () => {

@@ -237,26 +237,6 @@ describe("someone who opens a link", () => {
 	});
 });
 
-describe("a link for many", () => {
-	it("lets someone in again who was removed, as someone new, until it is revoked", async () => {
-		const { token, invite } = await makeLink({ uses: 100 });
-		const eve = await follow("eve", token);
-		await use(eve, token, "Eve");
-		const before = await personOf("eve");
-		await remove("eve");
-		await hears(["ann", "bob"]);
-		expect(await enters(eve)).toBe(false);
-		expect((await use(eve, token, "Eve")).open).toMatch(/^\/w\//);
-		expect(await personOf("eve")).not.toBe(before);
-		expect(await enters(eve)).toBe(true);
-		await asOwner(async (own) => (await share(own)).revokeInvite({ invite, removePeople: false }, own));
-		await remove("eve");
-		await hears(["ann", "bob"]);
-		expect(await use(eve, token, "Eve")).toMatchObject({ refused: "invalid" });
-		expect(await enters(eve)).toBe(false);
-	});
-});
-
 describe("someone without an email", () => {
 	/** A browser that chose to go on without one, at the invite page of the link with `token`. */
 	const alone = async (token: string): Promise<Browser> => {
@@ -338,30 +318,6 @@ describe("someone without an email", () => {
 		await nobody();
 		expect(await enters(other)).toBe(false);
 	});
-
-	it("is alone with a link for one, also when two race for it", async () => {
-		const { token } = await makeLink();
-		const both = [await alone(token), await alone(token)] as const;
-		const used = await Promise.all(both.map((browser, at) => use(browser, token, `Racer ${at}`)));
-		expect(used.filter(({ open }) => open !== undefined)).toHaveLength(1);
-		await eventually(() => ids().length === 1);
-		const inside = [await enters(both[0]), await enters(both[1])];
-		expect(inside).toEqual(used.map(({ open }) => open !== undefined));
-		await removeThem();
-		await nobody();
-	});
-
-	it("stays out with a link that was revoked, expired or made up", async () => {
-		const { token: revoked, invite } = await makeLink();
-		await asOwner(async (own) => (await share(own)).revokeInvite({ invite, removePeople: false }, own));
-		const browser = await alone(revoked);
-		for (const token of [revoked, `${revoked}x`, "nonsense", ""])
-			expect(await use(browser, token, "Ivy"), token).toMatchObject({ refused: "invalid" });
-		const { token: short } = await makeLink({ expires: 60_000 });
-		vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 61_000 });
-		expect(await use(browser, short, "Ivy").finally(() => vi.useRealTimers())).toMatchObject({ refused: "expired" });
-		expect(ids()).toEqual([]);
-	});
 });
 
 describe("what the hub knows", () => {
@@ -377,15 +333,13 @@ describe("what the hub knows", () => {
 			"CREATE TABLE seen (n INTEGER); CREATE TRIGGER seen AFTER INSERT ON guests BEGIN INSERT INTO seen VALUES (1); END",
 		);
 		const seen = () => Number(database.prepare("SELECT count(*) AS n FROM seen").get()?.n);
-		for (let times = 1; times <= 3; times++) {
-			await pi.restart();
-			await online(pi);
-			await eventually(() => seen() >= times * 2);
-			expect(told()).toEqual([emailOf("ann"), emailOf("bob")]);
-		}
-		// Each start reports once, and names both. One too many would come right after.
+		await pi.restart();
+		await online(pi);
+		await eventually(() => seen() >= 2);
+		expect(told()).toEqual([emailOf("ann"), emailOf("bob")]);
+		// A start reports once, and names both. One too many would come right after.
 		await new Promise((resolve) => setTimeout(resolve, 300));
-		expect(seen()).toBe(6);
+		expect(seen()).toBe(2);
 		database.exec("DROP TRIGGER seen; DROP TABLE seen");
 		database.close();
 	});

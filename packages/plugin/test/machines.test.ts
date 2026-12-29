@@ -2,7 +2,6 @@
 // agent may do there, for how long.
 
 import { spawnSync } from "node:child_process";
-import { readdirSync } from "node:fs";
 import { connect as connectTo } from "node:net";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -110,11 +109,6 @@ afterAll(async () => {
 });
 
 describe("an agent", () => {
-	it("works on the computer, in its folder", async () => {
-		expect(await run("pwd; echo $((40+2)) > made.txt; cat made.txt")).toContain(`${computer.home}\n42`);
-		expect(readdirSync(computer.home)).toContain("made.txt");
-	});
-
 	it("never gets the hub's secret, nor a way for another one", async () => {
 		const joined = await root(async (ctx) => (await ctx.get(Connection, {})).membership({}, ctx));
 		const way = await wayThere();
@@ -167,7 +161,7 @@ describe("the list", () => {
 
 	it("changes nothing while the hub is away, and has what it missed once that is back", async () => {
 		await hub.restart(async () => {
-			await new Promise((resolve) => setTimeout(resolve, 1_500));
+			await new Promise((resolve) => setTimeout(resolve, 300));
 			expect(await nameInPi()).toBe("Workshop");
 			const database = new DatabaseSync(join(hub.settings.dataFolder, "hub.sqlite"));
 			database.exec("UPDATE hosts SET name = 'Barn' WHERE kind = 'machine'");

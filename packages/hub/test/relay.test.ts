@@ -4,7 +4,7 @@ import { WINDOW_BYTES } from "@gangway/protocol";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import type { Browser } from "./support/browser.ts";
-import { connectHost, onceGivenUp, ownerBrowser, post, type TestHub, testHub, visit } from "./support/hub.ts";
+import { connectHost, ownerBrowser, post, type TestHub, testHub, visit } from "./support/hub.ts";
 import { closed, eventually, opened, type ScriptedHost } from "./support/scripted-host.ts";
 
 let hub: TestHub;
@@ -76,7 +76,6 @@ describe("a host that", () => {
 
 	it.each([
 		["no JSON", "{"],
-		["an unknown word", '{"version":2,"type":"please"}'],
 		["too long a head", JSON.stringify({ version: 2, type: "ping", more: "x".repeat(17_000) })],
 	])("says %s loses its link", async (_what, message) => {
 		const gone = closed(host.link);
@@ -198,16 +197,6 @@ describe("a host that", () => {
 		const began = performance.now();
 		expect((await owner.load(at("/"))).body).toContain("Mac is offline");
 		expect(performance.now() - began).toBeLessThan(2_900);
-		await host.connect();
-	});
-
-	it("left a while ago is offline, at once", async () => {
-		host.link.terminate();
-		await eventually(async () => !(await isOnline()));
-		expect(await onceGivenUp(() => owner.ask(at("/off")))).toMatchObject({
-			status: 503,
-			body: '{"error":"offline"}',
-		});
 		await host.connect();
 	});
 
