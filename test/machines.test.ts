@@ -35,7 +35,8 @@ beforeAll(async () => {
 	await connectPi(home, list, stack.pis[0]?.link ?? "", { hub: stack.hub, name: "Test Pi" });
 	await signIn(list);
 	await list.getByRole("button", { name: "Connect" }).click();
-	await home.locator('[data-gangway-link="online"]').waitFor();
+	// The hub's page goes on to the list by itself.
+	await list.locator('[data-status="online"]').waitFor({ timeout: 60_000 });
 });
 
 afterAll(async () => {
@@ -65,7 +66,6 @@ const row = (name: string) => list.locator(".row", { hasText: name });
 
 describe("a computer", () => {
 	it("is added with the command the hub shows, once", async () => {
-		await list.goto(stack.hub);
 		await list.getByRole("link", { name: "Computers" }).click();
 		await list.getByRole("button", { name: "Add a computer" }).click();
 		command = await list.getByText("GANGWAY_CODE=").innerText();
