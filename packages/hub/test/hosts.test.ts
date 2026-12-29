@@ -406,6 +406,9 @@ describe("the hub's own pages", () => {
 		for (const page of [headers, app.headers])
 			for (const rule of ["default-src 'none'", "script-src 'self'", "frame-ancestors 'none'", "form-action 'none'"])
 				expect(page["content-security-policy"]).toContain(rule);
+		// The app alone shows something in a frame, and only what is below the domain.
+		expect(headers["content-security-policy"]).not.toContain("frame-src");
+		expect(app.headers["content-security-policy"]).toContain(`frame-src ${hub.at("*")}`);
 		expect(headers["x-content-type-options"]).toBe("nosniff");
 		expect(headers["referrer-policy"]).toBe("same-origin");
 		expect(headers["cross-origin-opener-policy"]).toBe("same-origin");

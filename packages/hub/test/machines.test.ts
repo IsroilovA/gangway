@@ -206,26 +206,26 @@ describe("the script", () => {
 		return { child, ended, said: () => said };
 	};
 	const isOnline = async () => (await listed()).some(({ id, online }) => online && id !== computer.id);
-	const agents = () =>
-		spawnSync("ps", ["-axww", "-o", "command="], { encoding: "utf8" })
+	/** The folder of the pi-env that runs in the group of `leader`: other tests have some at the same time. */
+	const agentOf = (leader = 0) =>
+		spawnSync("ps", ["-axww", "-o", "pgid=,command="], { encoding: "utf8" })
 			.stdout.split("\n")
-			.map((line) => /^(\/.*)\/pi-env agent --state \1\/state$/.exec(line)?.[1])
-			.filter((folder) => folder !== undefined);
+			.map((line) => /^ *(\d+) (\/.*)\/pi-env agent --state \2\/state$/.exec(line))
+			.find((found) => Number(found?.[1]) === leader)?.[2];
 
 	it("of a hub on this computer installs nothing, and leaves nothing after Ctrl-C", async () => {
 		const { body } = await new Browser(hub.port).ask(url("/add-computer.sh"));
 		expect(body).not.toMatch(/pi-env" install|enroll install|service/);
-		const before = new Set(agents());
 		const { child, ended, said } = start(body, await codeOf());
 		await eventually(isOnline);
 		await eventually(() => said().includes("until you press Ctrl-C"));
-		const [folder = ""] = agents().filter((each) => !before.has(each));
+		const folder = agentOf(child.pid) ?? "";
 		expect(existsSync(folder)).toBe(true);
 		process.kill(-(child.pid ?? 0), "SIGINT");
 		expect((await ended).status).toBe(0);
 		expect(existsSync(folder)).toBe(false);
 		expect(readdirSync(home)).toEqual([]);
-		expect(agents()).not.toContain(folder);
+		expect(agentOf(child.pid)).toBeUndefined();
 		await eventually(async () => !(await isOnline()));
 	});
 
@@ -342,12 +342,16 @@ describe("a Pi's way to a computer", () => {
 		await Promise.all(ends);
 	});
 
-	it("rule 6: ends when the Pi is removed, and leaves the other Pi's alone", async () => {
+	it("rule 6: ends at once when the Pi is removed, and leaves the other Pi's alone", async () => {
 		const vps = await connectHost(hub, owner, "VPS");
 		const [theirs, others] = [await session(vps, computer), await session(mac, computer)];
 		const ends = [closed(theirs.near), closed(theirs.far)];
 		await owner.ask(url(`/api/hosts/${vps.id}`), { method: "DELETE" });
-		await Promise.all(ends);
+		// Sooner than the hub looks by itself.
+		await Promise.race([
+			Promise.all(ends),
+			new Promise((_, late) => setTimeout(late, 1_000, new Error("still open"))),
+		]);
 		expect([others.near.readyState, others.far.readyState]).toEqual([WebSocket.OPEN, WebSocket.OPEN]);
 	});
 });

@@ -76,7 +76,11 @@ export async function startHub(settings: Settings, log: Log, webFolder = PAGES):
 		settings,
 		database,
 		labels,
-		onRemoved: (host) => relay.disconnect(host, CLOSE.refused, "Removed at the hub"),
+		onRemoved: (host) => {
+			relay.disconnect(host, CLOSE.refused, "Removed at the hub");
+			// A Pi also has something open to computers.
+			recheck();
+		},
 		onChanged: () => {
 			machines.tell();
 			changes.look();
